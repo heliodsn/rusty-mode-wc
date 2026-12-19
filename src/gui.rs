@@ -20,8 +20,8 @@ mod imp {
         SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
     };
     use windows_sys::Win32::UI::Shell::{
-        IsUserAnAdmin, ShellExecuteW, Shell_NotifyIconW, NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD,
-        NIM_DELETE, NIM_MODIFY, NOTIFYICONDATAW,
+        IsUserAnAdmin, SetCurrentProcessExplicitAppUserModelID, ShellExecuteW, Shell_NotifyIconW,
+        NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NOTIFYICONDATAW,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         AdjustWindowRectEx, AppendMenuW, CreateIconIndirect, CreatePopupMenu, CreateWindowExW,
@@ -2396,6 +2396,11 @@ mod imp {
     pub fn run_gui(cfg: AppConfig, config_path: PathBuf, start_hidden: bool) -> Result<(), String> {
         unsafe {
             let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+            // Define um AppUserModelID explícito antes de criar a janela para que a barra de
+            // tarefas do Windows 10/11 exiba o ícone dinâmico (WM_SETICON) em vez de travar no
+            // ícone estático em cache do atalho .lnk do Menu Iniciar.
+            let aumid = wide("RustyModeWc.LiveDisplay");
+            let _ = SetCurrentProcessExplicitAppUserModelID(aumid.as_ptr());
         }
 
         let lang = cfg.display.language;
