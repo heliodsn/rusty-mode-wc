@@ -20,9 +20,11 @@ try {
 
     Write-Host "==> Executando cargo test..." -ForegroundColor Cyan
     cargo test
+    if ($LASTEXITCODE -ne 0) { throw "cargo test falhou com código $LASTEXITCODE" }
 
     Write-Host "==> Compilando release..." -ForegroundColor Cyan
     cargo build --release
+    if ($LASTEXITCODE -ne 0) { throw "cargo build --release falhou com código $LASTEXITCODE" }
 
     $DistDir = Join-Path $RepoRoot "dist"
     $StageDir = Join-Path $DistDir "portable-stage"
@@ -56,6 +58,7 @@ try {
     if ($Iscc) {
         Write-Host "==> Compilando instalador com Inno Setup ($Iscc)..." -ForegroundColor Cyan
         & $Iscc "/DMyAppVersion=$Version" "installer\rusty-mode-wc.iss"
+        if ($LASTEXITCODE -ne 0) { throw "ISCC.exe falhou com código $LASTEXITCODE" }
     } else {
         Write-Warning "ISCC.exe (Inno Setup 6) não encontrado. Instale com: winget install JRSoftware.InnoSetup"
     }

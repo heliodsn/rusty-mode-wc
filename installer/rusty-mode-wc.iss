@@ -116,6 +116,7 @@ function InitializeSetup(): Boolean;
 var
   UninstallStr: String;
   InstalledVer: String;
+  ButtonLabels: TArrayOfString;
   Choice: Integer;
   ResultCode: Integer;
 begin
@@ -129,6 +130,11 @@ begin
 
   if GetExistingInstall(UninstallStr, InstalledVer) then
   begin
+    SetArrayLength(ButtonLabels, 3);
+    ButtonLabels[0] := 'Atualizar / Reinstalar';
+    ButtonLabels[1] := 'Desinstalar';
+    ButtonLabels[2] := 'Cancelar';
+
     Choice := TaskDialogMsgBox(
       'O {#MyAppShortName} já está instalado (v' + InstalledVer + ')',
       'Este instalador contém a versão {#MyAppVersion}.' + #13#10 +
@@ -136,7 +142,7 @@ begin
       'Escolha o que deseja fazer:',
       mbInformation,
       MB_YESNOCANCEL,
-      ['Atualizar / Reinstalar', 'Desinstalar', 'Cancelar'],
+      ButtonLabels,
       0
     );
 
