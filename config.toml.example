@@ -1,0 +1,71 @@
+# Configuração de exemplo do rusty-mode-wc
+# Copie este arquivo para `config.toml` e preencha o VID/PID descobertos com:
+#   cargo run -- --list-hid
+
+[device]
+# Vendor ID e Product ID descobertos via USBPcap / Windows PnP para o Rise Mode:
+vendor_id = "0xAA88"
+product_id = "0x8666"
+
+# Filtros opcionais para dispositivos HID compostos (com múltiplas interfaces).
+# Descoberto no Windows para o 0xAA88:0x8666:
+usage_page = "0x0001"
+usage = "0x0000"
+# interface_number = -1
+
+# Report ID enviado como primeiro byte ao hidapi (0x00 = sem Report ID explícito no descriptor).
+report_id = "0x00"
+
+# Tamanho do payload do relatório HID em bytes (excluindo o byte de Report ID).
+# Confirmado via USBPcap para o 0xAA88:0x8666: 8 bytes por pacote (TelemetryReport compatível com SendTemp.exe).
+payload_size = 8
+
+[display]
+# Métrica exibida quando mode é uma das métricas internas:
+# Valores aceitos: "cpu_temp", "gpu_temp", "cpu_usage", "gpu_usage", "ram_usage"
+metric = "cpu_temp"
+
+# Origem ativa exibida no display (opcional; se omitido, usa `metric`):
+# Valores aceitos: "cpu_temp", "gpu_temp", "cpu_usage", "gpu_usage", "ram_usage", "manual", "url", "endpoint"
+mode = "cpu_temp"
+
+# Intervalo de atualização das leituras internas em milissegundos (mínimo: 100 ms).
+poll_interval_ms = 1000
+
+# Valor fixo usado no modo "manual" (0..=99).
+manual_value = 42
+
+# URL HTTP/HTTPS usada no modo "url" (ex.: "http://127.0.0.1:9000/temp") e intervalo em segundos.
+url = ""
+url_interval_secs = 5
+
+# Endpoint HTTP local (somente loopback 127.0.0.1) para outros softwares enviarem um número.
+# Ex.: POST/GET http://127.0.0.1:8787/value  (corpo: 42 ou {"value": 42})  |  GET /status
+endpoint_enabled = false
+endpoint_port = 8787
+
+# Se true, mantém os ícones da bandeja, barra de título e barra de tarefas fixos em "42"
+# (evita redesenhar bitmaps GDI a cada atualização).
+static_icon = false
+
+[metrics]
+# Fonte de coleta de métricas:
+# - "auto"                   -> tenta nativo (CPU%, GPU°C/%, ACPI), PawnIO (CPU°C direto), HWiNFO e LibreHardwareMonitor
+# - "pawnio"                 -> leitura direta da CPU AMD/Intel via driver assinado PawnIO (sem app externo aberto)
+# - "native"                 -> coleta nativa Windows (sem WinRing0; CPU temp depende de ACPI/WMI)
+# - "libre_hardware_monitor" -> lê servidor web local do LibreHardwareMonitor (HTTP JSON)
+# - "hwinfo"                 -> lê memória compartilhada do HWiNFO (Shared Memory Support)
+# - "simulated"              -> gera valores sintéticos para testar o protocolo e --dry-run
+provider = "auto"
+
+# Caminhos opcionais para o provider PawnIO (se omitidos, procura na pasta do .exe, em .\modules\ e em C:\Program Files\PawnIO\)
+# pawnio_lib_path = "C:\\Program Files\\PawnIO\\PawnIOLib.dll"
+# pawnio_module_path = "modules\\AMDFamily17.bin"
+# Ajuste opcional de offset térmico em °C (ex.: -10.0 ou -20.0 em Ryzen X antigos; Ryzen 3000+ usa 0.0)
+# cpu_temp_offset_c = 0.0
+
+# Endpoint HTTP local do LibreHardwareMonitor (quando provider = "libre_hardware_monitor" ou "auto")
+# lhm_endpoint = "http://127.0.0.1:8085/data.json"
+
+# Nome opcional do mapeamento/fonte do HWiNFO (quando provider = "hwinfo")
+# hwinfo_source = "Global\\HWiNFO_SENS_SM2"

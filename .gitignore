@@ -1,0 +1,13 @@
+# Artefatos de compilação do Cargo
+/target
+
+# Configuração local do usuário (pode conter seriais/endpoints locais)
+config.toml
+
+# Capturas USBPcap / Wireshark temporárias
+*.pcap
+*.pcapng
+*.cap
+
+# Logs locais
+*.log
