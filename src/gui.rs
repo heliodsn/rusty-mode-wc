@@ -26,26 +26,31 @@ mod imp {
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         AdjustWindowRectEx, AppendMenuW, CreateIconIndirect, CreatePopupMenu, CreateWindowExW,
         DefWindowProcW, DestroyIcon, DestroyMenu, DestroyWindow, DispatchMessageW, GetCursorPos,
-        GetMessageW, GetWindowRect, GetWindowTextLengthW, GetWindowTextW, IsWindowVisible,
-        LoadCursorW, LoadImageW, MessageBoxW, PostMessageW, PostQuitMessage, RegisterClassW,
-        RegisterWindowMessageW, SendMessageW, SetForegroundWindow, SetWindowPos, SetWindowTextW,
-        ShowWindow, TrackPopupMenu, TranslateMessage, BM_GETCHECK, BM_SETCHECK, BM_SETIMAGE, BS_AUTOCHECKBOX,
+        GetMessageW, GetSystemMetrics, GetWindowRect, GetWindowTextLengthW, GetWindowTextW,
+        IsWindowVisible, LoadCursorW, LoadImageW, MessageBoxW, PostMessageW, PostQuitMessage,
+        RegisterClassW, RegisterWindowMessageW, SendMessageW, SetClassLongPtrW,
+        SetForegroundWindow, SetWindowPos, SetWindowTextW, ShowWindow, TrackPopupMenu,
+        TranslateMessage, BM_GETCHECK, BM_SETCHECK, BM_SETIMAGE, BS_AUTOCHECKBOX,
         BS_AUTORADIOBUTTON, BS_GROUPBOX, BS_ICON, CW_USEDEFAULT, ES_AUTOHSCROLL, ES_AUTOVSCROLL,
-        ES_MULTILINE, ES_NUMBER, ES_READONLY, HICON, ICONINFO, ICON_BIG, ICON_SMALL, IDC_ARROW,
-        IDI_QUESTION, IDYES, IMAGE_ICON, LR_SHARED, MB_ICONERROR, MB_ICONINFORMATION,
-        MB_ICONWARNING, MB_OK, MB_YESNO, MF_CHECKED, MF_SEPARATOR, MF_STRING, MSG, SWP_NOACTIVATE,
-        SWP_NOMOVE, SWP_NOZORDER, SW_HIDE, SW_RESTORE, SW_SHOW, SW_SHOWNORMAL, TPM_NONOTIFY,
-        TPM_RETURNCMD, TPM_RIGHTBUTTON, WM_APP, WM_CLOSE, WM_COMMAND, WM_CTLCOLORSTATIC,
-        WM_DESTROY, WM_ENDSESSION, WM_LBUTTONDBLCLK, WM_LBUTTONUP, WM_QUERYENDSESSION,
-        WM_RBUTTONUP, WM_SETFONT, WM_SETICON, WNDCLASSW, WS_CAPTION, WS_CHILD, WS_EX_CLIENTEDGE, WS_GROUP, WS_MINIMIZEBOX, WS_SYSMENU,
-        WS_TABSTOP, WS_VISIBLE, WS_VSCROLL,
+        ES_MULTILINE, ES_NUMBER, ES_READONLY, GCLP_HICON, GCLP_HICONSM, HICON, ICONINFO, ICON_BIG,
+        ICON_SMALL, IDC_ARROW, IDI_QUESTION, IDYES, IMAGE_ICON, LR_SHARED, MB_ICONERROR,
+        MB_ICONINFORMATION, MB_ICONWARNING, MB_OK, MB_YESNO, MF_CHECKED, MF_SEPARATOR, MF_STRING,
+        MSG, SM_CXICON, SM_CXSMICON, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOZORDER, SW_HIDE, SW_RESTORE,
+        SW_SHOW, SW_SHOWNORMAL, TPM_NONOTIFY, TPM_RETURNCMD, TPM_RIGHTBUTTON, WM_APP, WM_CLOSE,
+        WM_COMMAND, WM_CTLCOLORSTATIC, WM_DESTROY, WM_ENDSESSION, WM_LBUTTONDBLCLK, WM_LBUTTONUP,
+        WM_QUERYENDSESSION, WM_RBUTTONUP, WM_SETFONT, WM_SETICON, WNDCLASSW, WS_CAPTION, WS_CHILD,
+        WS_EX_CLIENTEDGE, WS_GROUP, WS_MINIMIZEBOX, WS_SYSMENU, WS_TABSTOP, WS_VISIBLE, WS_VSCROLL,
     };
 
     use crate::autostart::{
         disable_autostart, enable_autostart, query_autostart_status, AutostartStatus,
     };
-    use crate::config::{AppConfig, DisplaySourceMode};
+    use crate::config::{AppConfig, DisplaySourceMode, UiLanguage};
     use crate::controller::{ControllerCommand, ControllerStatus, DisplayController};
+    use crate::i18n::{
+        autostart_button_label, autostart_status_label, format_endpoint_hint, format_hid_status,
+        format_source_label, mode_label, strings,
+    };
     use crate::protocol::RiseModeAa88Encoder;
 
     const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -61,7 +66,7 @@ mod imp {
     const MAIN_CLIENT_H_BASE: i32 = 408;
     const BANNER_H: i32 = 44;
 
-    // Constantes numéricas Win32 (evitam precisar de features extras)
+    // Constantes numéricas Win32
     const BST_UNCHECKED_USIZE: usize = 0;
     const BST_CHECKED_USIZE: usize = 1;
     const FW_NORMAL_I32: i32 = 400;
@@ -101,6 +106,8 @@ mod imp {
     const IDC_SETTINGS_CLOSE: usize = 608;
     const IDC_SETTINGS_AUTOSTART: usize = 609;
     const IDC_SETTINGS_STARTUP_APPS: usize = 610;
+    const IDC_RADIO_LANG_PTBR: usize = 611;
+    const IDC_RADIO_LANG_EN: usize = 612;
 
     // IDs da janela de Ajuda / README
     const IDC_HELP_OPEN_README: usize = 501;
@@ -120,89 +127,43 @@ mod imp {
     const IDM_HELP: usize = 409;
     const IDM_EXIT: usize = 499;
 
-    const HELP_TEXT: &str = concat!(
-        "RUSTY-MODE-WC v",
-        env!("CARGO_PKG_VERSION"),
-        " — GUIA RÁPIDO (RESUMO DO README)\r\n",
-        "============================================================\r\n",
-        "Versão: ",
-        env!("CARGO_PKG_VERSION"),
-        "  ·  Repositório: ",
-        env!("CARGO_PKG_REPOSITORY"),
-        "\r\n\r\n",
-        "O QUE É ESTE SOFTWARE\r\n",
-        "Utilitário local em Rust para Windows que envia métricas ao display numérico USB HID\r\n",
-        "de watercoolers Rise Mode (0xAA88:0x8666), substituindo o SendTemp.exe original sem\r\n",
-        "embutir drivers de kernel vulneráveis (como o WinRing0).\r\n\r\n",
-        "POR QUE É PRECISO MODO ADMINISTRADOR PARA TEMPERATURA DA CPU?\r\n",
-        "No Windows x64, programas comuns em user-space não podem executar RDMSR nem ler o\r\n",
-        "barramento SMN/PCI da CPU diretamente:\r\n",
-        "• Softwares legados embutiam o driver WinRing0 (CVE-2020-14979), que antivírus colocam\r\n",
-        "  em quarentena por expor acesso arbitrário ao hardware.\r\n",
-        "• Este utilitário usa o driver assinado PawnIO (instalado à parte via\r\n",
-        "  'winget install namazso.PawnIO') com módulos assinados em modules/.\r\n",
-        "• A chamada pawnio_open exige processo elevado; sem Administrador ela retorna\r\n",
-        "  E_ACCESSDENIED (0x80070005). Se usar HWiNFO (Shared Memory) ou LibreHardwareMonitor\r\n",
-        "  (servidor HTTP local em 127.0.0.1:8085), o modo Admin não é exigido por este app.\r\n\r\n",
-        "MÉTRICAS SUPORTADAS E ORIGEM DOS DADOS\r\n",
-        "• Temperatura da CPU (°C): PawnIO (AMD Zen via AMDFamily17.bin / Intel via IntelMSR.bin),\r\n",
-        "  com fallback para WMI ACPI, HWiNFO e LibreHardwareMonitor.\r\n",
-        "• Temperatura da GPU (°C): NVIDIA via nvml.dll (AMD/Intel usam HWiNFO ou LHM).\r\n",
-        "• % de uso da CPU: universal via GetSystemTimes.\r\n",
-        "• % de uso da GPU: NVIDIA via nvml.dll ou fallback universal WDDM via PDH.\r\n",
-        "• % de uso da RAM: universal via GlobalMemoryStatusEx.\r\n\r\n",
-        "MODOS EXTRAS E CONFIGURAÇÕES (ÍCONE DE ENGRENAGEM)\r\n",
-        "• Número manual (0–99): fixa um número escolhido no visor.\r\n",
-        "• Link HTTP/HTTPS: consulta periodicamente uma URL que retorne um número.\r\n",
-        "• Endpoint HTTP local (somente 127.0.0.1): outros programas podem atualizar o visor\r\n",
-        "  com POST/GET em http://127.0.0.1:<porta>/value (corpo: 42 ou {\"value\": 42}).\r\n",
-        "• Cadência das leituras internas: intervalo em ms (mínimo 100 ms).\r\n",
-        "• Manter ícones fixos: mantém os ícones da bandeja, barra de título e barra de tarefas\r\n",
-        "  estáticos em '42' sem redesenhar bitmaps a cada atualização (flag CLI: --static-icon).\r\n\r\n",
-        "COMPORTAMENTO E LIMITAÇÕES DO DISPLAY (0xAA88:0x8666)\r\n",
-        "• Exibe apenas 2 dígitos inteiros (0..=99). Valores >= 100 ficam em 99.\r\n",
-        "• O logo RISE e o texto 'Temp °C' são fixos; não há suporte a letras nem máscaras\r\n",
-        "  diretas de 7 segmentos.\r\n",
-        "• O microcontrolador suaviza transições numéricas gradualmente.\r\n",
-        "• Transporte: HID Interrupt OUT, Report ID 0x00, 8 bytes, sem checksum (compatível com\r\n",
-        "  o layout de telemetria do SendTemp.exe: CPU°C, GPU°C, CPU%, RAM%, mobo°C, GPU%, 0, 0).\r\n",
-        "  Nesta revisão do display apenas o primeiro byte altera os dígitos; não há controle\r\n",
-        "  de brilho no protocolo.\r\n\r\n",
-        "ERRO 0x00000020 (DISPOSITIVO EM USO)\r\n",
-        "Se o display aparecer desconectado, feche o software original da Rise Mode e finalize\r\n",
-        "o processo SendTemp.exe no Gerenciador de Tarefas.\r\n\r\n",
-        "LIMITAÇÕES CONHECIDAS\r\n",
-        "• Validado em hardware real com AMD Ryzen + GPU NVIDIA + Rise Mode 0xAA88:0x8666.\r\n",
-        "• CPU Intel (IntelMSR.bin) e fallback PDH WDDM ainda aguardam validação em hardware\r\n",
-        "  físico dessas plataformas; temperatura nativa de GPU AMD/Intel não implementada.\r\n",
-        "• Em AMD SMN, a aquisição do mutex \\BaseNamedObjects\\Access_PCI ainda é ponto de\r\n",
-        "  melhoria caso outro monitor SMN seja usado em paralelo.\r\n",
-        "• Ao mover o executável para outra pasta, leve config.toml e a pasta modules/.\r\n",
-        "  Os módulos PawnIO.Modules v0.2.12 seguem a licença LGPL-2.1 (modules/COPYING).\r\n\r\n",
-        "FONTES E REFERÊNCIAS PRINCIPAIS\r\n",
-        "• PawnIO / PawnIO.Modules: https://pawnio.eu/ e github.com/namazso/PawnIO.Modules\r\n",
-        "• Engenharia reversa OEM: github.com/Jaimedsf/risemode-temp\r\n",
-        "• Driver Linux experimental: github.com/evozniak/risemode-driver\r\n",
-        "• Discussão liquidctl: github.com/liquidctl/liquidctl/issues/781\r\n",
-        "• Captura USB: Wireshark + USBPcap (docs/captura-usbpcap.md)"
-    );
-
     struct SettingsControls {
+        grp_url: HWND,
+        lbl_url: HWND,
         edit_url: HWND,
+        lbl_url_every: HWND,
         edit_url_secs: HWND,
+        grp_endpoint: HWND,
         check_endpoint: HWND,
+        lbl_port: HWND,
         edit_endpoint_port: HWND,
         lbl_endpoint_hint: HWND,
+        grp_perf: HWND,
+        lbl_poll: HWND,
         edit_poll_ms: HWND,
+        lbl_language: HWND,
+        radio_lang_ptbr: HWND,
+        radio_lang_en: HWND,
         check_static_icon: HWND,
+        grp_startup: HWND,
         btn_autostart: HWND,
+        btn_startup_apps: HWND,
         lbl_autostart_status: HWND,
+        btn_apply: HWND,
+        btn_close: HWND,
+    }
+
+    struct HelpControls {
+        edit_help: HWND,
+        btn_open_repo: HWND,
+        btn_close: HWND,
     }
 
     struct GuiState {
         hwnd: HWND,
         banner_hwnd: HWND,
         lbl_admin_warn: HWND,
+        btn_restart_admin: HWND,
         warn_bg_brush: HBRUSH,
         banner_visible: bool,
         body_layout: Vec<(HWND, i32, i32, i32, i32)>,
@@ -210,6 +171,7 @@ mod imp {
         settings_hwnd: HWND,
         settings_ctrls: Option<SettingsControls>,
         help_hwnd: HWND,
+        help_ctrls: Option<HelpControls>,
 
         config: AppConfig,
         config_path: PathBuf,
@@ -223,11 +185,13 @@ mod imp {
         exiting: bool,
 
         // Handles da janela principal
+        grp_status: HWND,
         lbl_big_value: HWND,
         lbl_source: HWND,
         lbl_hid: HWND,
         lbl_error: HWND,
 
+        grp_source: HWND,
         radio_cpu_temp: HWND,
         radio_gpu_temp: HWND,
         radio_cpu_usage: HWND,
@@ -237,6 +201,10 @@ mod imp {
         radio_url: HWND,
         radio_endpoint: HWND,
         edit_manual: HWND,
+
+        btn_apply: HWND,
+        btn_hide: HWND,
+        btn_quit: HWND,
 
         font_ui: HFONT,
         font_bold: HFONT,
@@ -253,6 +221,15 @@ mod imp {
 
     fn rgb(r: u8, g: u8, b: u8) -> COLORREF {
         (r as u32) | ((g as u32) << 8) | ((b as u32) << 16)
+    }
+
+    fn current_lang() -> UiLanguage {
+        APP_STATE.with(|cell| {
+            cell.try_borrow()
+                .ok()
+                .and_then(|g| g.as_ref().map(|st| st.config.display.language))
+                .unwrap_or(UiLanguage::PtBr)
+        })
     }
 
     fn create_font(height: i32, weight: i32, face: &str) -> HFONT {
@@ -277,7 +254,6 @@ mod imp {
         }
     }
 
-    /// Calcula as dimensões externas de janela para exatamente `(client_w, client_h)`.
     fn outer_window_size(style: u32, client_w: i32, client_h: i32) -> (i32, i32) {
         let mut rc = RECT {
             left: 0,
@@ -291,9 +267,6 @@ mod imp {
         (rc.right - rc.left, rc.bottom - rc.top)
     }
 
-    /// Calcula a posição `(x, y)` para abrir uma janela popup centralizada sobre `owner`
-    /// (ou na área útil do monitor quando `owner` estiver oculta/minimizada), garantindo que
-    /// ela permaneça dentro da área visível do monitor (compatível com múltiplos monitores).
     fn centered_popup_pos(owner: HWND, popup_w: i32, popup_h: i32) -> (i32, i32) {
         unsafe {
             let mut mi = MONITORINFO {
@@ -339,17 +312,15 @@ mod imp {
         }
     }
 
-    /// Cria um ícone quadrado dinâmico (ex.: 32x32 para bandeja/título ou 64x64 para taskbar/Alt+Tab)
-    /// exibindo o número de 2 dígitos atual com borda e cor de status.
     fn create_numeric_icon(value: Option<u8>, connected: bool, size: i32) -> HICON {
         let (bg, border) = if !connected {
-            (rgb(127, 29, 29), rgb(248, 113, 113)) // vermelho: desconectado
+            (rgb(127, 29, 29), rgb(248, 113, 113))
         } else if value.unwrap_or(0) >= 80 {
-            (rgb(154, 52, 18), rgb(251, 146, 60)) // laranja: quente/alto
+            (rgb(154, 52, 18), rgb(251, 146, 60))
         } else if value.unwrap_or(0) >= 65 {
-            (rgb(146, 64, 14), rgb(251, 191, 36)) // âmbar: atenção
+            (rgb(146, 64, 14), rgb(251, 191, 36))
         } else {
-            (rgb(15, 118, 110), rgb(45, 212, 191)) // teal: normal
+            (rgb(15, 118, 110), rgb(45, 212, 191))
         };
 
         let label = match value {
@@ -365,7 +336,7 @@ mod imp {
                 bmiHeader: BITMAPINFOHEADER {
                     biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
                     biWidth: size,
-                    biHeight: -size, // top-down
+                    biHeight: -size,
                     biPlanes: 1,
                     biBitCount: 32,
                     biCompression: BI_RGB,
@@ -377,7 +348,9 @@ mod imp {
             let mut bits: *mut core::ffi::c_void = ptr::null_mut();
             let hbm_color =
                 CreateDIBSection(hdc_mem, &bmi, DIB_RGB_COLORS, &mut bits, ptr::null_mut(), 0);
-            let hbm_mask = CreateBitmap(size, size, 1, 1, ptr::null());
+            let mask_stride = ((size + 15) / 16) * 2;
+            let mask_bits = vec![0u8; (mask_stride * size) as usize];
+            let hbm_mask = CreateBitmap(size, size, 1, 1, mask_bits.as_ptr() as *const _);
             if hdc_mem.is_null() || hbm_color.is_null() || hbm_mask.is_null() {
                 if !hbm_color.is_null() {
                     DeleteObject(hbm_color as HGDIOBJ);
@@ -431,7 +404,6 @@ mod imp {
                 DT_CENTER | DT_VCENTER | DT_SINGLELINE,
             );
 
-            // Garante canal alpha opaco nos pixels 32bpp e arredonda os 4 cantos (transparentes).
             if !bits.is_null() {
                 let s = size as usize;
                 let px = std::slice::from_raw_parts_mut(bits as *mut u32, s * s);
@@ -480,7 +452,6 @@ mod imp {
         }
     }
 
-    /// Gera um ícone vetorial de engrenagem anti-aliased (supersampling 4x4) em BGRA 32bpp.
     fn create_gear_icon(size: i32) -> HICON {
         unsafe {
             let hdc_screen = windows_sys::Win32::Graphics::Gdi::GetDC(ptr::null_mut());
@@ -500,7 +471,9 @@ mod imp {
             let mut bits: *mut core::ffi::c_void = ptr::null_mut();
             let hbm_color =
                 CreateDIBSection(hdc_mem, &bmi, DIB_RGB_COLORS, &mut bits, ptr::null_mut(), 0);
-            let hbm_mask = CreateBitmap(size, size, 1, 1, ptr::null());
+            let mask_stride = ((size + 15) / 16) * 2;
+            let mask_bits = vec![0u8; (mask_stride * size) as usize];
+            let hbm_mask = CreateBitmap(size, size, 1, 1, mask_bits.as_ptr() as *const _);
             if hdc_mem.is_null() || hbm_color.is_null() || hbm_mask.is_null() || bits.is_null() {
                 if !hbm_color.is_null() {
                     DeleteObject(hbm_color as HGDIOBJ);
@@ -538,7 +511,6 @@ mod imp {
                                 continue;
                             }
                             let angle = fy.atan2(fx);
-                            // 8 dentes simétricos
                             let tooth_wave = (angle * 8.0).cos();
                             let outer = if tooth_wave > 0.25 {
                                 r_tooth
@@ -556,7 +528,6 @@ mod imp {
                     let cov = hits as f32 / (samples * samples) as f32;
                     if cov > 0.0 {
                         let a = (cov * 255.0).round() as u32;
-                        // Cor cinza-ardósia (#334155) pré-multiplicada no alpha
                         let r_c = ((0x33u32 * a) / 255) & 0xFF;
                         let g_c = ((0x41u32 * a) / 255) & 0xFF;
                         let b_c = ((0x55u32 * a) / 255) & 0xFF;
@@ -746,10 +717,11 @@ mod imp {
     }
 
     fn restart_as_admin(hwnd: HWND) {
+        let tr = strings(current_lang());
         let exe = match std::env::current_exe() {
             Ok(p) => p,
             Err(err) => {
-                show_error(hwnd, &format!("Não foi possível localizar o executável: {err}"));
+                show_error(hwnd, &format!("{}: {err}", tr.err_locate_exe));
                 return;
             }
         };
@@ -793,15 +765,10 @@ mod imp {
                 DestroyWindow(hwnd);
             }
         } else if res != 5 {
-            show_error(
-                hwnd,
-                &format!("Não foi possível reiniciar como Administrador (código ShellExecute: {res})."),
-            );
+            show_error(hwnd, &format!("{}: {res}).", tr.err_restart_admin));
         }
     }
 
-    /// Exibe ou recolhe o banner superior de Administrador deslocando os demais controles
-    /// e redimensionando a janela sem deixar espaço vazio.
     fn sync_admin_banner(st: &mut GuiState, mode: DisplaySourceMode, force: bool) {
         let should_show = !st.is_admin && mode == DisplaySourceMode::CpuTemp;
         if !force && st.banner_visible == should_show {
@@ -824,7 +791,8 @@ mod imp {
                 );
             }
             let style = WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
-            let (outer_w, outer_h) = outer_window_size(style, MAIN_CLIENT_W, MAIN_CLIENT_H_BASE + y_off);
+            let (outer_w, outer_h) =
+                outer_window_size(style, MAIN_CLIENT_W, MAIN_CLIENT_H_BASE + y_off);
             SetWindowPos(
                 st.hwnd,
                 ptr::null_mut(),
@@ -838,6 +806,7 @@ mod imp {
     }
 
     fn open_repo_url(parent: HWND) {
+        let tr = strings(current_lang());
         let op = wide("open");
         let url = wide(REPO_URL);
         let rc = unsafe {
@@ -853,12 +822,13 @@ mod imp {
         if rc <= 32 {
             show_error(
                 parent,
-                &format!("Não foi possível abrir o navegador em {REPO_URL} (código {rc})."),
+                &format!("{} {REPO_URL} ({rc}).", tr.err_open_browser),
             );
         }
     }
 
     fn open_windows_startup_apps(parent: HWND) {
+        let tr = strings(current_lang());
         let op = wide("open");
         let uri = wide("ms-settings:startupapps");
         let rc = unsafe {
@@ -872,34 +842,84 @@ mod imp {
             ) as isize
         };
         if rc <= 32 {
-            show_error(
-                parent,
-                &format!(
-                    "Não foi possível abrir as configurações de inicialização do Windows (código {rc})."
-                ),
-            );
+            show_error(parent, &format!("{} {rc}).", tr.err_open_startup_apps));
         }
     }
 
-    fn autostart_button_label(status: AutostartStatus, is_admin: bool) -> &'static str {
-        match (status, is_admin) {
-            (AutostartStatus::AdminTask, true)
-            | (AutostartStatus::NormalUser, false)
-            | (AutostartStatus::Both, _) => "Remover da inicialização",
-            (AutostartStatus::NormalUser, true) => "Atualizar p/ Admin na inicializ.",
-            (AutostartStatus::AdminTask, false) => "Trocar p/ modo normal",
-            (AutostartStatus::Disabled, true) => "Incluir na inicialização (Admin)",
-            (AutostartStatus::Disabled, false) => "Incluir na inicialização",
-        }
-    }
-
-    fn sync_autostart_ui(sc: &SettingsControls, is_admin: bool) {
+    fn sync_autostart_ui(sc: &SettingsControls, is_admin: bool, lang: UiLanguage) {
+        let tr = strings(lang);
         let status = query_autostart_status();
-        set_text(sc.btn_autostart, autostart_button_label(status, is_admin));
+        set_text(sc.btn_autostart, autostart_button_label(lang, status, is_admin));
         set_text(
             sc.lbl_autostart_status,
-            &format!("Status: {}", status.label()),
+            &format!("{} {}", tr.lbl_status_prefix, autostart_status_label(lang, status)),
         );
+    }
+
+    /// Atualiza ao vivo todos os textos visíveis (janela principal, banner, Configurações e Ajuda)
+    /// para o idioma selecionado sem precisar reiniciar o aplicativo.
+    fn apply_language_to_ui(st: &mut GuiState) {
+        let lang = st.config.display.language;
+        let tr = strings(lang);
+
+        set_text(st.hwnd, tr.main_title);
+        set_text(st.lbl_admin_warn, tr.admin_banner_text);
+        set_text(st.btn_restart_admin, tr.btn_restart_admin);
+
+        set_text(st.grp_status, tr.grp_status);
+        set_text(st.grp_source, tr.grp_source);
+        set_text(st.radio_cpu_temp, tr.radio_cpu_temp);
+        set_text(st.radio_gpu_temp, tr.radio_gpu_temp);
+        set_text(st.radio_cpu_usage, tr.radio_cpu_usage);
+        set_text(st.radio_gpu_usage, tr.radio_gpu_usage);
+        set_text(st.radio_ram_usage, tr.radio_ram_usage);
+        set_text(st.radio_url, tr.radio_url);
+        set_text(st.radio_endpoint, tr.radio_endpoint);
+        set_text(st.radio_manual, tr.radio_manual);
+
+        set_text(st.btn_apply, tr.btn_apply);
+        set_text(st.btn_hide, tr.btn_hide);
+        set_text(st.btn_quit, tr.btn_quit);
+
+        if !st.settings_hwnd.is_null() {
+            set_text(st.settings_hwnd, tr.settings_title);
+            if let Some(sc) = st.settings_ctrls.as_ref() {
+                set_text(sc.grp_url, tr.grp_url);
+                set_text(sc.lbl_url, tr.lbl_url);
+                set_text(sc.lbl_url_every, tr.lbl_url_every);
+                set_text(sc.grp_endpoint, tr.grp_endpoint);
+                set_text(sc.check_endpoint, tr.check_endpoint);
+                set_text(sc.lbl_port, tr.lbl_port);
+                set_text(
+                    sc.lbl_endpoint_hint,
+                    &format_endpoint_hint(lang, st.config.display.endpoint_port),
+                );
+                set_text(sc.grp_perf, tr.grp_perf);
+                set_text(sc.lbl_poll, tr.lbl_poll);
+                set_text(sc.lbl_language, tr.lbl_language);
+                set_text(sc.check_static_icon, tr.check_static_icon);
+                set_text(sc.grp_startup, tr.grp_startup);
+                set_text(sc.btn_startup_apps, tr.btn_startup_apps);
+                set_text(sc.btn_apply, tr.btn_apply);
+                set_text(sc.btn_close, tr.btn_close);
+                sync_autostart_ui(sc, st.is_admin, lang);
+            }
+        }
+
+        if !st.help_hwnd.is_null() {
+            set_text(
+                st.help_hwnd,
+                &format!("{} v{APP_VERSION}", tr.help_title_prefix),
+            );
+            if let Some(hc) = st.help_ctrls.as_ref() {
+                set_text(hc.edit_help, tr.help_text);
+                set_text(hc.btn_open_repo, tr.btn_open_repo);
+                set_text(hc.btn_close, tr.btn_close);
+            }
+        }
+
+        let snap = st.controller.snapshot();
+        refresh_view(st, &snap);
     }
 
     fn handle_autostart_click(settings_hwnd: HWND) {
@@ -908,11 +928,12 @@ mod imp {
                 return None;
             };
             let st = guard.as_ref()?;
-            Some((st.is_admin, st.config_path.clone()))
+            Some((st.is_admin, st.config_path.clone(), st.config.display.language))
         });
-        let Some((is_admin, config_path)) = ctx else {
+        let Some((is_admin, config_path, lang)) = ctx else {
             return;
         };
+        let tr = strings(lang);
 
         let status = query_autostart_status();
         let should_disable = matches!(
@@ -924,25 +945,13 @@ mod imp {
 
         if should_disable {
             match disable_autostart() {
-                Ok(()) => {
-                    show_info(
-                        settings_hwnd,
-                        "Inicialização automática",
-                        "Aplicativo removido da inicialização automática do Windows.",
-                    );
-                }
+                Ok(()) => show_info(settings_hwnd, tr.autostart_dialog_title, tr.autostart_removed_msg),
                 Err(err) => show_error(settings_hwnd, &err),
             }
         } else {
             if !is_admin {
-                let title_w = wide("Inicialização automática — Modo normal");
-                let msg_w = wide(
-                    "O aplicativo não está aberto em Modo Administrador.\n\n\
-                     Ele será incluído na inicialização automática do Windows em modo normal (sem privilégios de Administrador). \
-                     Nesse modo, a Temperatura da CPU via PawnIO não funcionará até reiniciar como Administrador.\n\n\
-                     Para iniciar automaticamente já como Administrador, reinicie o aplicativo como Admin antes de ativar esta opção.\n\n\
-                     Deseja incluir na inicialização em modo normal mesmo assim?",
-                );
+                let title_w = wide(tr.autostart_non_admin_title);
+                let msg_w = wide(tr.autostart_non_admin_warning);
                 let answer = unsafe {
                     MessageBoxW(
                         settings_hwnd,
@@ -957,7 +966,22 @@ mod imp {
             }
 
             match enable_autostart(is_admin, Some(&config_path)) {
-                Ok(msg) => show_info(settings_hwnd, "Inicialização automática", &msg),
+                Ok(detail) => {
+                    let msg = if lang == UiLanguage::PtBr {
+                        detail
+                    } else if is_admin {
+                        format!(
+                            "{}\n\nNote: elevated scheduled tasks can be managed here or via Task Scheduler (taskschd.msc).",
+                            tr.autostart_enabled_admin_title_prefix
+                        )
+                    } else {
+                        format!(
+                            "{}\n\nYou can disable it here or in \"Windows Startup Apps...\".",
+                            tr.autostart_enabled_normal_title_prefix
+                        )
+                    };
+                    show_info(settings_hwnd, tr.autostart_dialog_title, &msg);
+                }
                 Err(err) => show_error(settings_hwnd, &err),
             }
         }
@@ -966,7 +990,7 @@ mod imp {
             if let Ok(guard) = cell.try_borrow() {
                 if let Some(st) = guard.as_ref() {
                     if let Some(sc) = st.settings_ctrls.as_ref() {
-                        sync_autostart_ui(sc, st.is_admin);
+                        sync_autostart_ui(sc, st.is_admin, st.config.display.language);
                     }
                 }
             }
@@ -1027,6 +1051,11 @@ mod imp {
             };
             let st = guard.as_ref()?;
             let sc = st.settings_ctrls.as_ref()?;
+            let chosen_lang = if is_checked(sc.radio_lang_en) {
+                UiLanguage::En
+            } else {
+                UiLanguage::PtBr
+            };
             Some((
                 st.config.clone(),
                 get_text(sc.edit_url),
@@ -1035,6 +1064,7 @@ mod imp {
                 get_text(sc.edit_endpoint_port),
                 get_text(sc.edit_poll_ms),
                 is_checked(sc.check_static_icon),
+                chosen_lang,
             ))
         });
 
@@ -1046,16 +1076,18 @@ mod imp {
             endpoint_port_raw,
             poll_ms_raw,
             static_icon,
+            chosen_lang,
         )) = form
         else {
             return;
         };
 
+        let tr = strings(chosen_lang);
         let url = url_raw.trim().to_string();
         let url_secs: u64 = match url_secs_raw.trim().parse::<u64>() {
             Ok(v) if v >= 1 => v,
             _ => {
-                show_error(settings_hwnd, "O intervalo da URL deve ser um número >= 1 segundo.");
+                show_error(settings_hwnd, tr.err_invalid_url_secs);
                 return;
             }
         };
@@ -1063,7 +1095,7 @@ mod imp {
         let endpoint_port: u16 = match endpoint_port_raw.trim().parse::<u16>() {
             Ok(v) if v >= 1 => v,
             _ => {
-                show_error(settings_hwnd, "A porta do endpoint deve estar entre 1 e 65535.");
+                show_error(settings_hwnd, tr.err_invalid_port);
                 return;
             }
         };
@@ -1071,10 +1103,7 @@ mod imp {
         let poll_ms: u64 = match poll_ms_raw.trim().parse::<u64>() {
             Ok(v) if v >= 100 => v,
             _ => {
-                show_error(
-                    settings_hwnd,
-                    "A cadência das leituras internas deve ser >= 100 ms.",
-                );
+                show_error(settings_hwnd, tr.err_invalid_poll_ms);
                 return;
             }
         };
@@ -1085,6 +1114,7 @@ mod imp {
         new_cfg.display.endpoint_port = endpoint_port;
         new_cfg.display.poll_interval_ms = poll_ms;
         new_cfg.display.static_icon = static_icon;
+        new_cfg.display.language = chosen_lang;
 
         if let Err(err) = new_cfg.validate(false) {
             show_error(settings_hwnd, &err.to_string());
@@ -1096,19 +1126,23 @@ mod imp {
                 return;
             };
             if let Some(st) = guard.as_mut() {
+                let icon_mode_changed = st.config.display.static_icon != static_icon;
+                let lang_changed = st.config.display.language != chosen_lang;
+                st.config = new_cfg.clone();
+
                 if let Some(sc) = st.settings_ctrls.as_ref() {
                     set_checked(sc.check_endpoint, endpoint_enabled);
                     set_checked(sc.check_static_icon, static_icon);
+                    set_checked(sc.radio_lang_ptbr, chosen_lang == UiLanguage::PtBr);
+                    set_checked(sc.radio_lang_en, chosen_lang == UiLanguage::En);
                     set_text(
                         sc.lbl_endpoint_hint,
-                        &format!(
-                            "POST/GET http://127.0.0.1:{endpoint_port}/value  (corpo: 42 ou {{\"value\":42}})"
-                        ),
+                        &format_endpoint_hint(chosen_lang, endpoint_port),
                     );
                 }
-                let icon_mode_changed = st.config.display.static_icon != static_icon;
-                st.config = new_cfg.clone();
-                if icon_mode_changed {
+                if lang_changed {
+                    apply_language_to_ui(st);
+                } else if icon_mode_changed {
                     let snap = st.controller.snapshot();
                     refresh_icons(st, &snap);
                 }
@@ -1186,6 +1220,9 @@ mod imp {
             return;
         }
 
+        let lang = cfg.display.language;
+        let tr = strings(lang);
+
         let hinst: HINSTANCE = unsafe { GetModuleHandleW(ptr::null()) };
         let class_name = wide("RustyModeWcSettingsWindowClass");
         static REGISTER_ONCE: std::sync::Once = std::sync::Once::new();
@@ -1204,9 +1241,9 @@ mod imp {
         });
 
         let style = WS_CAPTION | WS_SYSMENU | WS_VISIBLE;
-        let (outer_w, outer_h) = outer_window_size(style, 484, 456);
+        let (outer_w, outer_h) = outer_window_size(style, 484, 484);
         let (pos_x, pos_y) = centered_popup_pos(owner, outer_w, outer_h);
-        let title = wide("Configurações — Rise Mode Display");
+        let title = wide(tr.settings_title);
         let hwnd = unsafe {
             CreateWindowExW(
                 0,
@@ -1233,9 +1270,9 @@ mod imp {
             }
         }
 
-        let _grp_url = create_ctrl(
+        let grp_url = create_ctrl(
             "BUTTON",
-            "Link HTTP/HTTPS",
+            tr.grp_url,
             BS_GROUPBOX as u32,
             0,
             14,
@@ -1247,9 +1284,9 @@ mod imp {
             hinst,
             font_bold,
         );
-        let _lbl_url = create_ctrl(
+        let lbl_url = create_ctrl(
             "STATIC",
-            "URL (se retornar um número):",
+            tr.lbl_url,
             SS_LEFT_I32 as u32,
             0,
             28,
@@ -1275,9 +1312,9 @@ mod imp {
             hinst,
             font_ui,
         );
-        let _lbl_url_every = create_ctrl(
+        let lbl_url_every = create_ctrl(
             "STATIC",
-            "a cada",
+            tr.lbl_url_every,
             SS_LEFT_I32 as u32,
             0,
             336,
@@ -1318,9 +1355,9 @@ mod imp {
             font_ui,
         );
 
-        let _grp_endpoint = create_ctrl(
+        let grp_endpoint = create_ctrl(
             "BUTTON",
-            "Endpoint HTTP local (recebe push)",
+            tr.grp_endpoint,
             BS_GROUPBOX as u32,
             0,
             14,
@@ -1334,12 +1371,12 @@ mod imp {
         );
         let check_endpoint = create_ctrl(
             "BUTTON",
-            "Ativar endpoint local",
+            tr.check_endpoint,
             (BS_AUTOCHECKBOX | WS_TABSTOP as i32) as u32,
             0,
             28,
             128,
-            190,
+            195,
             24,
             hwnd,
             IDC_CHECK_ENDPOINT,
@@ -1347,9 +1384,9 @@ mod imp {
             font_ui,
         );
         set_checked(check_endpoint, cfg.display.endpoint_enabled);
-        let _lbl_port = create_ctrl(
+        let lbl_port = create_ctrl(
             "STATIC",
-            "Porta:",
+            tr.lbl_port,
             SS_LEFT_I32 as u32,
             0,
             320,
@@ -1377,10 +1414,7 @@ mod imp {
         );
         let lbl_endpoint_hint = create_ctrl(
             "STATIC",
-            &format!(
-                "POST/GET http://127.0.0.1:{}/value  (corpo: 42 ou {{\"value\":42}})",
-                cfg.display.endpoint_port
-            ),
+            &format_endpoint_hint(lang, cfg.display.endpoint_port),
             SS_LEFT_I32 as u32,
             0,
             28,
@@ -1393,27 +1427,27 @@ mod imp {
             font_ui,
         );
 
-        let _grp_perf = create_ctrl(
+        let grp_perf = create_ctrl(
             "BUTTON",
-            "Desempenho e leituras internas (CPU / GPU / RAM)",
+            tr.grp_perf,
             BS_GROUPBOX as u32,
             0,
             14,
             208,
             456,
-            88,
+            116,
             hwnd,
             0,
             hinst,
             font_bold,
         );
-        let _lbl_poll = create_ctrl(
+        let lbl_poll = create_ctrl(
             "STATIC",
-            "Cadência de atualização (ms, mín. 100):",
+            tr.lbl_poll,
             SS_LEFT_I32 as u32,
             0,
             28,
-            236,
+            234,
             248,
             20,
             hwnd,
@@ -1427,7 +1461,7 @@ mod imp {
             (ES_NUMBER | WS_TABSTOP as i32) as u32,
             WS_EX_CLIENTEDGE,
             282,
-            232,
+            230,
             88,
             25,
             hwnd,
@@ -1435,13 +1469,58 @@ mod imp {
             hinst,
             font_ui,
         );
-        let check_static_icon = create_ctrl(
-            "BUTTON",
-            "Manter ícones fixos",
-            (BS_AUTOCHECKBOX | WS_TABSTOP as i32) as u32,
+        let lbl_language = create_ctrl(
+            "STATIC",
+            tr.lbl_language,
+            SS_LEFT_I32 as u32,
             0,
             28,
+            264,
+            130,
+            20,
+            hwnd,
+            0,
+            hinst,
+            font_ui,
+        );
+        let radio_lang_ptbr = create_ctrl(
+            "BUTTON",
+            "Português (BR)",
+            (BS_AUTORADIOBUTTON | WS_GROUP as i32 | WS_TABSTOP as i32) as u32,
+            0,
+            164,
             262,
+            135,
+            24,
+            hwnd,
+            IDC_RADIO_LANG_PTBR,
+            hinst,
+            font_ui,
+        );
+        let radio_lang_en = create_ctrl(
+            "BUTTON",
+            "English",
+            (BS_AUTORADIOBUTTON | WS_TABSTOP as i32) as u32,
+            0,
+            306,
+            262,
+            120,
+            24,
+            hwnd,
+            IDC_RADIO_LANG_EN,
+            hinst,
+            font_ui,
+        );
+        set_checked(radio_lang_ptbr, lang == UiLanguage::PtBr);
+        set_checked(radio_lang_en, lang == UiLanguage::En);
+
+        let check_static_icon = create_ctrl(
+            "BUTTON",
+            tr.check_static_icon,
+            (BS_AUTOCHECKBOX | WS_GROUP as i32 | WS_TABSTOP as i32) as u32,
+            0,
+            28,
+            292,
             220,
             24,
             hwnd,
@@ -1451,13 +1530,13 @@ mod imp {
         );
         set_checked(check_static_icon, cfg.display.static_icon);
 
-        let _grp_startup = create_ctrl(
+        let grp_startup = create_ctrl(
             "BUTTON",
-            "Inicialização automática do Windows",
+            tr.grp_startup,
             BS_GROUPBOX as u32,
             0,
             14,
-            306,
+            334,
             456,
             94,
             hwnd,
@@ -1467,11 +1546,11 @@ mod imp {
         );
         let btn_autostart = create_ctrl(
             "BUTTON",
-            "Incluir na inicialização",
+            tr.autostart_btn_add_normal,
             WS_TABSTOP,
             0,
             28,
-            330,
+            358,
             210,
             28,
             hwnd,
@@ -1479,13 +1558,13 @@ mod imp {
             hinst,
             font_ui,
         );
-        let _btn_startup_apps = create_ctrl(
+        let btn_startup_apps = create_ctrl(
             "BUTTON",
-            "Inicialização do Windows...",
+            tr.btn_startup_apps,
             WS_TABSTOP,
             0,
             246,
-            330,
+            358,
             210,
             28,
             hwnd,
@@ -1495,11 +1574,11 @@ mod imp {
         );
         let lbl_autostart_status = create_ctrl(
             "STATIC",
-            "Status: verificando...",
+            "",
             SS_LEFT_I32 as u32,
             0,
             28,
-            366,
+            394,
             428,
             26,
             hwnd,
@@ -1508,13 +1587,13 @@ mod imp {
             font_ui,
         );
 
-        let _btn_apply = create_ctrl(
+        let btn_apply = create_ctrl(
             "BUTTON",
-            "Aplicar e salvar",
+            tr.btn_apply,
             (BS_DEFPUSHBUTTON_I32 | WS_TABSTOP as i32) as u32,
             0,
             14,
-            412,
+            440,
             160,
             32,
             hwnd,
@@ -1522,13 +1601,13 @@ mod imp {
             hinst,
             font_bold,
         );
-        let _btn_close = create_ctrl(
+        let btn_close = create_ctrl(
             "BUTTON",
-            "Fechar",
+            tr.btn_close,
             WS_TABSTOP,
             0,
             350,
-            412,
+            440,
             120,
             32,
             hwnd,
@@ -1538,17 +1617,31 @@ mod imp {
         );
 
         let ctrls = SettingsControls {
+            grp_url,
+            lbl_url,
             edit_url,
+            lbl_url_every,
             edit_url_secs,
+            grp_endpoint,
             check_endpoint,
+            lbl_port,
             edit_endpoint_port,
             lbl_endpoint_hint,
+            grp_perf,
+            lbl_poll,
             edit_poll_ms,
+            lbl_language,
+            radio_lang_ptbr,
+            radio_lang_en,
             check_static_icon,
+            grp_startup,
             btn_autostart,
+            btn_startup_apps,
             lbl_autostart_status,
+            btn_apply,
+            btn_close,
         };
-        sync_autostart_ui(&ctrls, is_admin);
+        sync_autostart_ui(&ctrls, is_admin, lang);
 
         APP_STATE.with(|cell| {
             if let Ok(mut guard) = cell.try_borrow_mut() {
@@ -1588,6 +1681,7 @@ mod imp {
                         if let Some(st) = guard.as_mut() {
                             if st.help_hwnd == hwnd {
                                 st.help_hwnd = ptr::null_mut();
+                                st.help_ctrls = None;
                             }
                         }
                     }
@@ -1604,9 +1698,15 @@ mod imp {
                 return None;
             };
             let st = guard.as_ref()?;
-            Some((st.help_hwnd, st.font_ui, st.font_bold, st.current_icon))
+            Some((
+                st.help_hwnd,
+                st.config.display.language,
+                st.font_ui,
+                st.font_bold,
+                st.current_icon,
+            ))
         });
-        let Some((existing, font_ui, font_bold, icon)) = info else {
+        let Some((existing, lang, font_ui, font_bold, icon)) = info else {
             return;
         };
 
@@ -1619,6 +1719,7 @@ mod imp {
             return;
         }
 
+        let tr = strings(lang);
         let hinst: HINSTANCE = unsafe { GetModuleHandleW(ptr::null()) };
         let class_name = wide("RustyModeWcHelpWindowClass");
         static REGISTER_ONCE: std::sync::Once = std::sync::Once::new();
@@ -1639,7 +1740,7 @@ mod imp {
         let style = WS_CAPTION | WS_SYSMENU | WS_VISIBLE;
         let (outer_w, outer_h) = outer_window_size(style, 664, 526);
         let (pos_x, pos_y) = centered_popup_pos(owner, outer_w, outer_h);
-        let title = wide(&format!("Ajuda — Rise Mode Display v{APP_VERSION}"));
+        let title = wide(&format!("{} v{APP_VERSION}", tr.help_title_prefix));
         let hwnd = unsafe {
             CreateWindowExW(
                 0,
@@ -1666,9 +1767,9 @@ mod imp {
             }
         }
 
-        let _edit_help = create_ctrl(
+        let edit_help = create_ctrl(
             "EDIT",
-            HELP_TEXT,
+            tr.help_text,
             ((ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY) as u32) | WS_VSCROLL | (WS_TABSTOP as u32),
             WS_EX_CLIENTEDGE,
             14,
@@ -1681,9 +1782,9 @@ mod imp {
             font_ui,
         );
 
-        let _btn_open = create_ctrl(
+        let btn_open_repo = create_ctrl(
             "BUTTON",
-            "Abrir repositório / README",
+            tr.btn_open_repo,
             WS_TABSTOP,
             0,
             14,
@@ -1696,9 +1797,9 @@ mod imp {
             font_ui,
         );
 
-        let _btn_close = create_ctrl(
+        let btn_close = create_ctrl(
             "BUTTON",
-            "Fechar",
+            tr.btn_close,
             (BS_DEFPUSHBUTTON_I32 | WS_TABSTOP as i32) as u32,
             0,
             530,
@@ -1715,13 +1816,19 @@ mod imp {
             if let Ok(mut guard) = cell.try_borrow_mut() {
                 if let Some(st) = guard.as_mut() {
                     st.help_hwnd = hwnd;
+                    st.help_ctrls = Some(HelpControls {
+                        edit_help,
+                        btn_open_repo,
+                        btn_close,
+                    });
                 }
             }
         });
     }
 
     fn show_error(parent: HWND, msg: &str) {
-        let title_w = wide("Rise Mode Display — Configuração");
+        let tr = strings(current_lang());
+        let title_w = wide(tr.dialog_config_error_title);
         let msg_w = wide(msg);
         unsafe {
             MessageBoxW(parent, msg_w.as_ptr(), title_w.as_ptr(), MB_OK | MB_ICONERROR);
@@ -1772,8 +1879,6 @@ mod imp {
         }
     }
 
-    /// Aplica o modo e o valor manual selecionados na janela principal, preservando
-    /// as opções salvas na janela de Configurações.
     fn collect_and_apply_main_ui(hwnd: HWND) {
         let form = APP_STATE.with(|cell| {
             let Ok(guard) = cell.try_borrow() else {
@@ -1790,11 +1895,12 @@ mod imp {
         let Some((mut new_cfg, mode, manual_raw)) = form else {
             return;
         };
+        let tr = strings(new_cfg.display.language);
 
         let manual_val: u8 = match manual_raw.trim().parse::<u32>() {
             Ok(v) => v.min(RiseModeAa88Encoder::MAX_DISPLAY_VALUE as u32) as u8,
             Err(_) => {
-                show_error(hwnd, "Informe um número manual válido entre 0 e 99.");
+                show_error(hwnd, tr.err_invalid_manual);
                 return;
             }
         };
@@ -1828,24 +1934,40 @@ mod imp {
         });
     }
 
+    fn icon_sizes() -> (i32, i32) {
+        let small = unsafe { GetSystemMetrics(SM_CXSMICON) }.clamp(16, 32);
+        let big = unsafe { GetSystemMetrics(SM_CXICON) }.clamp(32, 64);
+        (small.max(32), big)
+    }
+
+    fn apply_window_icons(hwnd: HWND, small: HICON, big: HICON) {
+        unsafe {
+            if !small.is_null() {
+                SetClassLongPtrW(hwnd, GCLP_HICONSM, small as isize);
+                SendMessageW(hwnd, WM_SETICON, ICON_SMALL as WPARAM, small as LPARAM);
+            }
+            if !big.is_null() {
+                SetClassLongPtrW(hwnd, GCLP_HICON, big as isize);
+                SendMessageW(hwnd, WM_SETICON, ICON_BIG as WPARAM, big as LPARAM);
+            }
+        }
+    }
+
     fn refresh_icons(st: &mut GuiState, snapshot: &ControllerStatus) {
+        let lang = st.config.display.language;
+        let (small_sz, big_sz) = icon_sizes();
         if st.config.display.static_icon {
             if st.icons_are_static {
                 return;
             }
-            let new_small = create_numeric_icon(Some(STATIC_ICON_VALUE), true, 32);
-            let new_big = create_numeric_icon(Some(STATIC_ICON_VALUE), true, 64);
+            let new_small = create_numeric_icon(Some(STATIC_ICON_VALUE), true, small_sz);
+            let new_big = create_numeric_icon(Some(STATIC_ICON_VALUE), true, big_sz);
             let tip = format!("Rise Mode Display ({STATIC_ICON_VALUE})");
             if !new_small.is_null() {
                 tray_modify(st.hwnd, new_small, &tip);
-                unsafe {
-                    SendMessageW(
-                        st.hwnd,
-                        WM_SETICON,
-                        ICON_SMALL as WPARAM,
-                        new_small as LPARAM,
-                    );
-                }
+            }
+            apply_window_icons(st.hwnd, new_small, new_big);
+            if !new_small.is_null() {
                 if !st.current_icon.is_null() {
                     unsafe {
                         DestroyIcon(st.current_icon);
@@ -1854,9 +1976,6 @@ mod imp {
                 st.current_icon = new_small;
             }
             if !new_big.is_null() {
-                unsafe {
-                    SendMessageW(st.hwnd, WM_SETICON, ICON_BIG as WPARAM, new_big as LPARAM);
-                }
                 if !st.current_big_icon.is_null() {
                     unsafe {
                         DestroyIcon(st.current_big_icon);
@@ -1873,19 +1992,19 @@ mod imp {
             None => "--".to_string(),
         };
         let new_small_icon =
-            create_numeric_icon(snapshot.display_value, snapshot.hid_connected, 32);
-        let new_big_icon = create_numeric_icon(snapshot.display_value, snapshot.hid_connected, 64);
-        let tip = format!("Rise Mode: {} ({})", big, snapshot.active_mode.label());
+            create_numeric_icon(snapshot.display_value, snapshot.hid_connected, small_sz);
+        let new_big_icon =
+            create_numeric_icon(snapshot.display_value, snapshot.hid_connected, big_sz);
+        let tip = format!(
+            "Rise Mode: {} ({})",
+            big,
+            mode_label(lang, snapshot.active_mode)
+        );
         if !new_small_icon.is_null() {
             tray_modify(st.hwnd, new_small_icon, &tip);
-            unsafe {
-                SendMessageW(
-                    st.hwnd,
-                    WM_SETICON,
-                    ICON_SMALL as WPARAM,
-                    new_small_icon as LPARAM,
-                );
-            }
+        }
+        apply_window_icons(st.hwnd, new_small_icon, new_big_icon);
+        if !new_small_icon.is_null() {
             if !st.current_icon.is_null() {
                 unsafe {
                     DestroyIcon(st.current_icon);
@@ -1894,14 +2013,6 @@ mod imp {
             st.current_icon = new_small_icon;
         }
         if !new_big_icon.is_null() {
-            unsafe {
-                SendMessageW(
-                    st.hwnd,
-                    WM_SETICON,
-                    ICON_BIG as WPARAM,
-                    new_big_icon as LPARAM,
-                );
-            }
             if !st.current_big_icon.is_null() {
                 unsafe {
                     DestroyIcon(st.current_big_icon);
@@ -1913,6 +2024,9 @@ mod imp {
     }
 
     fn refresh_view(st: &mut GuiState, snapshot: &ControllerStatus) {
+        let lang = st.config.display.language;
+        let tr = strings(lang);
+
         let big = match snapshot.display_value {
             Some(v) => format!("{v:02}"),
             None => "--".to_string(),
@@ -1920,21 +2034,36 @@ mod imp {
         set_text(st.lbl_big_value, &big);
         set_text(
             st.lbl_source,
-            &format!("{}  ·  {}", snapshot.active_mode.label(), snapshot.source_label),
+            &format!(
+                "{}  ·  {}",
+                mode_label(lang, snapshot.active_mode),
+                format_source_label(lang, &snapshot.source_label)
+            ),
         );
-        set_text(st.lbl_hid, &snapshot.hid_message);
+        let hid_text = format_hid_status(
+            lang,
+            snapshot.hid_connected,
+            st.config.device.vendor_id,
+            st.config.device.product_id,
+            &snapshot.hid_message,
+        );
+        set_text(st.lbl_hid, &hid_text);
 
         let err_line = if let Some(err) = &snapshot.last_error {
             format!(
-                "Aviso:\r\n{}",
+                "{}\r\n{}",
+                tr.status_warning_prefix,
                 err.replace(" | ", "\r\n• ")
                     .replace('\n', "\r\n")
                     .replace("\r\r\n", "\r\n")
             )
         } else if snapshot.endpoint_running {
-            format!("Endpoint ativo em {}/value", snapshot.endpoint_addr)
+            format!(
+                "{} {}/value",
+                tr.status_endpoint_active_prefix, snapshot.endpoint_addr
+            )
         } else {
-            "Tudo operando normalmente.".to_string()
+            tr.status_ok.to_string()
         };
         set_text(st.lbl_error, &err_line);
         sync_admin_banner(st, snapshot.active_mode, false);
@@ -1943,22 +2072,32 @@ mod imp {
     }
 
     fn show_window_front(hwnd: HWND) {
+        let icons = APP_STATE.with(|cell| {
+            cell.try_borrow()
+                .ok()
+                .and_then(|g| g.as_ref().map(|st| (st.current_icon, st.current_big_icon)))
+        });
         unsafe {
             ShowWindow(hwnd, SW_SHOW);
             ShowWindow(hwnd, SW_RESTORE);
             SetForegroundWindow(hwnd);
         }
+        if let Some((small, big)) = icons {
+            apply_window_icons(hwnd, small, big);
+        }
     }
 
-    /// Exibe o menu da bandeja sem segurar empréstimo de `APP_STATE` durante
-    /// o loop modal de `TrackPopupMenu` (ou antes de chamar `DestroyWindow`).
     fn show_tray_menu(hwnd: HWND) {
-        let mode = APP_STATE.with(|cell| {
+        let (mode, lang) = APP_STATE.with(|cell| {
             cell.try_borrow()
                 .ok()
-                .and_then(|g| g.as_ref().map(|st| st.controller.snapshot().active_mode))
-                .unwrap_or(DisplaySourceMode::CpuTemp)
+                .and_then(|g| {
+                    g.as_ref()
+                        .map(|st| (st.controller.snapshot().active_mode, st.config.display.language))
+                })
+                .unwrap_or((DisplaySourceMode::CpuTemp, UiLanguage::PtBr))
         });
+        let tr = strings(lang);
 
         let menu_flag = |m: DisplaySourceMode| -> u32 {
             if mode == m {
@@ -1975,24 +2114,52 @@ mod imp {
                 AppendMenuW(menu, flags, id, w.as_ptr());
             };
 
-            add(IDM_SHOW, MF_STRING, "Abrir janela");
+            add(IDM_SHOW, MF_STRING, tr.tray_open_window);
             AppendMenuW(menu, MF_SEPARATOR, 0, ptr::null());
-            add(IDM_CPU_TEMP, menu_flag(DisplaySourceMode::CpuTemp), "CPU Temp (°C)");
-            add(IDM_GPU_TEMP, menu_flag(DisplaySourceMode::GpuTemp), "GPU Temp (°C)");
-            add(IDM_CPU_USAGE, menu_flag(DisplaySourceMode::CpuUsage), "CPU Uso (%)");
-            add(IDM_GPU_USAGE, menu_flag(DisplaySourceMode::GpuUsage), "GPU Uso (%)");
-            add(IDM_RAM_USAGE, menu_flag(DisplaySourceMode::RamUsage), "RAM Uso (%)");
-            add(IDM_MANUAL, menu_flag(DisplaySourceMode::Manual), "Número manual");
-            add(IDM_URL, menu_flag(DisplaySourceMode::Url), "Link (URL)");
+            add(
+                IDM_CPU_TEMP,
+                menu_flag(DisplaySourceMode::CpuTemp),
+                mode_label(lang, DisplaySourceMode::CpuTemp),
+            );
+            add(
+                IDM_GPU_TEMP,
+                menu_flag(DisplaySourceMode::GpuTemp),
+                mode_label(lang, DisplaySourceMode::GpuTemp),
+            );
+            add(
+                IDM_CPU_USAGE,
+                menu_flag(DisplaySourceMode::CpuUsage),
+                mode_label(lang, DisplaySourceMode::CpuUsage),
+            );
+            add(
+                IDM_GPU_USAGE,
+                menu_flag(DisplaySourceMode::GpuUsage),
+                mode_label(lang, DisplaySourceMode::GpuUsage),
+            );
+            add(
+                IDM_RAM_USAGE,
+                menu_flag(DisplaySourceMode::RamUsage),
+                mode_label(lang, DisplaySourceMode::RamUsage),
+            );
+            add(
+                IDM_MANUAL,
+                menu_flag(DisplaySourceMode::Manual),
+                mode_label(lang, DisplaySourceMode::Manual),
+            );
+            add(
+                IDM_URL,
+                menu_flag(DisplaySourceMode::Url),
+                mode_label(lang, DisplaySourceMode::Url),
+            );
             add(
                 IDM_ENDPOINT,
                 menu_flag(DisplaySourceMode::Endpoint),
-                "Endpoint HTTP local",
+                mode_label(lang, DisplaySourceMode::Endpoint),
             );
             AppendMenuW(menu, MF_SEPARATOR, 0, ptr::null());
-            add(IDM_SETTINGS, MF_STRING, "Configurações...");
-            add(IDM_HELP, MF_STRING, "Ajuda / Sobre...");
-            add(IDM_EXIT, MF_STRING, "Sair");
+            add(IDM_SETTINGS, MF_STRING, tr.tray_settings);
+            add(IDM_HELP, MF_STRING, tr.tray_help);
+            add(IDM_EXIT, MF_STRING, tr.tray_exit);
 
             let mut pt = POINT { x: 0, y: 0 };
             GetCursorPos(&mut pt);
@@ -2084,7 +2251,11 @@ mod imp {
                                 .display_value
                                 .map(|v| format!("{v:02}"))
                                 .unwrap_or_else(|| "--".to_string());
-                            format!("Rise Mode: {} ({})", big, snap.active_mode.label())
+                            format!(
+                                "Rise Mode: {} ({})",
+                                big,
+                                mode_label(st.config.display.language, snap.active_mode)
+                            )
                         };
                         tray_add(st.hwnd, st.current_icon, &tip);
                     }
@@ -2193,6 +2364,8 @@ mod imp {
             }
             WM_DESTROY => {
                 tray_delete(hwnd);
+                SetClassLongPtrW(hwnd, GCLP_HICON, 0);
+                SetClassLongPtrW(hwnd, GCLP_HICONSM, 0);
                 let taken = APP_STATE.with(|cell| {
                     cell.try_borrow_mut().ok().and_then(|mut g| g.take())
                 });
@@ -2225,6 +2398,9 @@ mod imp {
             let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         }
 
+        let lang = cfg.display.language;
+        let tr = strings(lang);
+
         let hinst: HINSTANCE = unsafe { GetModuleHandleW(ptr::null()) };
         let class_name = wide("RustyModeWcWindowClass");
         let wc = WNDCLASSW {
@@ -2250,7 +2426,7 @@ mod imp {
             MAIN_CLIENT_H_BASE + if initial_banner { BANNER_H } else { 0 },
         );
 
-        let title = wide("Rise Mode Display — rusty-mode-wc");
+        let title = wide(tr.main_title);
         let hwnd = unsafe {
             CreateWindowExW(
                 0,
@@ -2276,7 +2452,6 @@ mod imp {
         let font_bold = create_font(-14, FW_BOLD_I32, "Segoe UI");
         let font_big = create_font(-44, FW_BOLD_I32, "Segoe UI");
 
-        // Banner superior de Administrador (fica oculto com altura 0 quando não aplicável)
         let warn_bg_brush = unsafe { CreateSolidBrush(rgb(254, 226, 226)) };
         let banner_class = wide("RustyModeWcBannerClass");
         let banner_wc = WNDCLASSW {
@@ -2308,7 +2483,7 @@ mod imp {
         };
         let lbl_admin_warn = create_ctrl(
             "STATIC",
-            "⚠ CPU Temp requer Modo Administrador.",
+            tr.admin_banner_text,
             (SS_LEFT_I32 | SS_CENTERIMAGE_I32) as u32,
             0,
             14,
@@ -2320,9 +2495,9 @@ mod imp {
             hinst,
             font_bold,
         );
-        let _btn_restart_admin = create_ctrl(
+        let btn_restart_admin = create_ctrl(
             "BUTTON",
-            "Reiniciar como Admin",
+            tr.btn_restart_admin,
             WS_TABSTOP,
             0,
             342,
@@ -2344,7 +2519,7 @@ mod imp {
         let grp_status = add_body(
             create_ctrl(
                 "BUTTON",
-                "Status atual",
+                tr.grp_status,
                 BS_GROUPBOX as u32,
                 0,
                 14,
@@ -2361,7 +2536,6 @@ mod imp {
             476,
             186,
         );
-        let _ = grp_status;
 
         let lbl_big_value = add_body(
             create_ctrl(
@@ -2386,7 +2560,7 @@ mod imp {
         let lbl_source = add_body(
             create_ctrl(
                 "STATIC",
-                "Inicializando...",
+                tr.status_initializing,
                 SS_LEFT_I32 as u32,
                 0,
                 122,
@@ -2406,7 +2580,7 @@ mod imp {
         let lbl_hid = add_body(
             create_ctrl(
                 "STATIC",
-                "Conectando ao display USB HID...",
+                tr.status_connecting_hid,
                 SS_LEFT_I32 as u32,
                 0,
                 122,
@@ -2525,10 +2699,10 @@ mod imp {
             78,
         );
 
-        add_body(
+        let grp_source = add_body(
             create_ctrl(
                 "BUTTON",
-                "O que exibir no display (2 dígitos inteiros, 0–99)",
+                tr.grp_source,
                 BS_GROUPBOX as u32,
                 0,
                 14,
@@ -2549,7 +2723,7 @@ mod imp {
         let radio_cpu_temp = add_body(
             create_ctrl(
                 "BUTTON",
-                "Temperatura da CPU (°C)",
+                tr.radio_cpu_temp,
                 (BS_AUTORADIOBUTTON | WS_GROUP as i32) as u32,
                 0,
                 28,
@@ -2569,7 +2743,7 @@ mod imp {
         let radio_gpu_temp = add_body(
             create_ctrl(
                 "BUTTON",
-                "Temperatura da GPU (°C)",
+                tr.radio_gpu_temp,
                 BS_AUTORADIOBUTTON as u32,
                 0,
                 260,
@@ -2589,7 +2763,7 @@ mod imp {
         let radio_cpu_usage = add_body(
             create_ctrl(
                 "BUTTON",
-                "% de uso da CPU",
+                tr.radio_cpu_usage,
                 BS_AUTORADIOBUTTON as u32,
                 0,
                 28,
@@ -2609,7 +2783,7 @@ mod imp {
         let radio_gpu_usage = add_body(
             create_ctrl(
                 "BUTTON",
-                "% de uso da GPU",
+                tr.radio_gpu_usage,
                 BS_AUTORADIOBUTTON as u32,
                 0,
                 260,
@@ -2629,7 +2803,7 @@ mod imp {
         let radio_ram_usage = add_body(
             create_ctrl(
                 "BUTTON",
-                "% de uso da RAM",
+                tr.radio_ram_usage,
                 BS_AUTORADIOBUTTON as u32,
                 0,
                 28,
@@ -2649,7 +2823,7 @@ mod imp {
         let radio_url = add_body(
             create_ctrl(
                 "BUTTON",
-                "Link HTTP/HTTPS",
+                tr.radio_url,
                 BS_AUTORADIOBUTTON as u32,
                 0,
                 260,
@@ -2669,7 +2843,7 @@ mod imp {
         let radio_endpoint = add_body(
             create_ctrl(
                 "BUTTON",
-                "Endpoint HTTP local",
+                tr.radio_endpoint,
                 BS_AUTORADIOBUTTON as u32,
                 0,
                 28,
@@ -2689,7 +2863,7 @@ mod imp {
         let radio_manual = add_body(
             create_ctrl(
                 "BUTTON",
-                "Manual (0–99):",
+                tr.radio_manual,
                 BS_AUTORADIOBUTTON as u32,
                 0,
                 260,
@@ -2727,10 +2901,10 @@ mod imp {
             25,
         );
 
-        add_body(
+        let btn_apply = add_body(
             create_ctrl(
                 "BUTTON",
-                "Aplicar e salvar",
+                tr.btn_apply,
                 (BS_DEFPUSHBUTTON_I32 | WS_TABSTOP as i32) as u32,
                 0,
                 14,
@@ -2747,10 +2921,10 @@ mod imp {
             160,
             32,
         );
-        add_body(
+        let btn_hide = add_body(
             create_ctrl(
                 "BUTTON",
-                "Ocultar na bandeja",
+                tr.btn_hide,
                 WS_TABSTOP,
                 0,
                 184,
@@ -2767,10 +2941,10 @@ mod imp {
             166,
             32,
         );
-        add_body(
+        let btn_quit = add_body(
             create_ctrl(
                 "BUTTON",
-                "Sair",
+                tr.btn_quit,
                 WS_TABSTOP,
                 0,
                 360,
@@ -2795,44 +2969,38 @@ mod imp {
 
         let controller = DisplayController::start(cfg.clone(), config_path.clone(), Some(on_update));
         let initial_static = cfg.display.static_icon;
+        let (small_sz, big_sz) = icon_sizes();
         let (initial_icon, initial_big_icon, initial_tip) = if initial_static {
             (
-                create_numeric_icon(Some(STATIC_ICON_VALUE), true, 32),
-                create_numeric_icon(Some(STATIC_ICON_VALUE), true, 64),
+                create_numeric_icon(Some(STATIC_ICON_VALUE), true, small_sz),
+                create_numeric_icon(Some(STATIC_ICON_VALUE), true, big_sz),
                 format!("Rise Mode Display ({STATIC_ICON_VALUE})"),
             )
         } else {
             (
-                create_numeric_icon(None, false, 32),
-                create_numeric_icon(None, false, 64),
-                "Rise Mode Display — inicializando...".to_string(),
+                create_numeric_icon(None, false, small_sz),
+                create_numeric_icon(None, false, big_sz),
+                tr.tray_initializing_tip.to_string(),
             )
         };
         let taskbar_msg_name = wide("TaskbarCreated");
         let taskbar_created_msg = unsafe { RegisterWindowMessageW(taskbar_msg_name.as_ptr()) };
 
-        if !initial_icon.is_null() {
-            unsafe {
-                SendMessageW(hwnd, WM_SETICON, ICON_SMALL as WPARAM, initial_icon as LPARAM);
-            }
-        }
-        if !initial_big_icon.is_null() {
-            unsafe {
-                SendMessageW(hwnd, WM_SETICON, ICON_BIG as WPARAM, initial_big_icon as LPARAM);
-            }
-        }
+        apply_window_icons(hwnd, initial_icon, initial_big_icon);
         tray_add(hwnd, initial_icon, &initial_tip);
 
         let mut state = GuiState {
             hwnd,
             banner_hwnd,
             lbl_admin_warn,
+            btn_restart_admin,
             warn_bg_brush,
             banner_visible: false,
             body_layout,
             settings_hwnd: ptr::null_mut(),
             settings_ctrls: None,
             help_hwnd: ptr::null_mut(),
+            help_ctrls: None,
             config: cfg.clone(),
             config_path,
             controller,
@@ -2843,10 +3011,12 @@ mod imp {
             icons_are_static: initial_static,
             is_admin,
             exiting: false,
+            grp_status,
             lbl_big_value,
             lbl_source,
             lbl_hid,
             lbl_error,
+            grp_source,
             radio_cpu_temp,
             radio_gpu_temp,
             radio_cpu_usage,
@@ -2856,6 +3026,9 @@ mod imp {
             radio_url,
             radio_endpoint,
             edit_manual,
+            btn_apply,
+            btn_hide,
+            btn_quit,
             font_ui,
             font_bold,
             font_big,

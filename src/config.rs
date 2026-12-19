@@ -28,6 +28,15 @@ pub enum ConfigError {
     Validation(String),
 }
 
+/// Idioma da interface gráfica.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum UiLanguage {
+    #[default]
+    PtBr,
+    En,
+}
+
 /// Origem ativa exibida no display do watercooler.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -143,6 +152,8 @@ pub struct DisplayConfig {
     pub endpoint_port: u16,
     #[serde(default)]
     pub static_icon: bool,
+    #[serde(default)]
+    pub language: UiLanguage,
 }
 
 impl DisplayConfig {
@@ -264,6 +275,7 @@ impl AppConfig {
                 endpoint_enabled: false,
                 endpoint_port: default_endpoint_port(),
                 static_icon: false,
+                language: UiLanguage::PtBr,
             },
             metrics: MetricsConfig {
                 provider: ProviderKind::Simulated,
@@ -431,6 +443,7 @@ mod tests {
         assert_eq!(cfg.display.url_interval_secs, 5);
         assert_eq!(cfg.display.endpoint_port, 8787);
         assert!(!cfg.display.static_icon);
+        assert_eq!(cfg.display.language, UiLanguage::PtBr);
         assert_eq!(cfg.metrics.provider, ProviderKind::Auto);
     }
 
@@ -448,6 +461,7 @@ mod tests {
         cfg.display.endpoint_enabled = true;
         cfg.display.endpoint_port = 9090;
         cfg.display.static_icon = true;
+        cfg.display.language = UiLanguage::En;
 
         let serialized = cfg.to_toml_pretty().expect("serialização TOML");
         assert!(serialized.contains("\"0xAA88\""));

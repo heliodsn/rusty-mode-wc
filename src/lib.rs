@@ -3,6 +3,7 @@ pub mod config;
 pub mod controller;
 pub mod gui;
 pub mod hid_client;
+pub mod i18n;
 pub mod interactive;
 pub mod metrics;
 pub mod protocol;

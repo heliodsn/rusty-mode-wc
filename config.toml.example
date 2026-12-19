@@ -48,6 +48,9 @@ endpoint_port = 8787
 # (evita redesenhar bitmaps GDI a cada atualização).
 static_icon = false
 
+# Idioma da interface gráfica: "pt_br" (Português) ou "en" (English).
+language = "pt_br"
+
 [metrics]
 # Fonte de coleta de métricas:
 # - "auto"                   -> tenta nativo (CPU%, GPU°C/%, ACPI), PawnIO (CPU°C direto), HWiNFO e LibreHardwareMonitor

@@ -98,7 +98,8 @@ rusty-mode-wc/
     ├── autostart.rs            # Inicialização automática do Windows (HKCU Run ou Agendador de Tarefas Admin)
     ├── config.rs               # Parsing, validação e gravação de config.toml (IDs hex ou decimal)
     ├── controller.rs           # Motor em background (HID, keepalive 1s, TelemetryReport, URL e endpoint)
-    ├── gui.rs                  # Interface nativa Win32, Configurações (centralizada), Ajuda com versão/GitHub e ícones dinâmicos
+    ├── gui.rs                  # Interface nativa Win32 (PT-BR / English), Configurações, Ajuda e ícones dinâmicos
+    ├── i18n.rs                 # Traduções completas da interface gráfica (Português BR e English)
     ├── sources.rs              # Fetcher HTTP/HTTPS (WinHTTP) e servidor HTTP local (127.0.0.1)
     ├── protocol.rs             # DisplayFrame, TelemetryReport, RiseModeAa88Encoder (8 bytes) e encoder provisório
     ├── hid_client.rs           # Descoberta, --probe-hid, filtro único e transporte hidapi / dry-run
@@ -253,7 +254,7 @@ Invoke-RestMethod -Method Get -Uri "http://127.0.0.1:8787/status"
 | `--send <HEX>` | Envia um único pacote de 8 bytes em hex e exibe a resposta `RX` |
 | `--gui` | Abre a interface gráfica nativa com ícone na bandeja do relógio |
 | `--tray` | Inicia a interface gráfica já oculta na bandeja do relógio |
-| `--static-icon` | Mantém os ícones da bandeja/título/barra de tarefas fixos em `42` (também configurável via `static_icon = true` no `config.toml` ou pela janela de **Configurações** aberta pelo ícone de engrenagem, que também traz controles para **Inicialização automática do Windows** no modo atual — Admin via Agendador de Tarefas ou normal via Registro — e atalho para `ms-settings:startupapps`; a janela principal mostra um banner superior recolhível com botão **Reiniciar como Admin** quando `cpu_temp` está selecionada sem privilégio de Administrador, e traz o botão de ajuda `?` com versão e link para o repositório) |
+| `--static-icon` | Mantém os ícones da bandeja/título/barra de tarefas fixos em `42` (também configurável via `static_icon = true` no `config.toml` ou pela janela de **Configurações** aberta pelo ícone de engrenagem, que também oferece seleção de idioma **Português (BR) / English** (`language = "pt_br"` \| `"en"`), controles para **Inicialização automática do Windows** no modo atual — Admin via Agendador de Tarefas ou normal via Registro — e atalho para `ms-settings:startupapps`; a janela principal mostra um banner superior recolhível com botão **Reiniciar como Admin** quando `cpu_temp` está selecionada sem privilégio de Administrador, e traz o botão de ajuda `?` com versão e link para o repositório) |
 
 ### Testes e build otimizado
 
