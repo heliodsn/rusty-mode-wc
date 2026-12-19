@@ -49,7 +49,7 @@ mod imp {
     use crate::controller::{ControllerCommand, ControllerStatus, DisplayController};
     use crate::i18n::{
         autostart_button_label, autostart_status_label, format_endpoint_hint, format_hid_status,
-        format_source_label, mode_label, strings,
+        format_source_label, mode_label, startup_shortcut_button_label, strings,
     };
     use crate::protocol::RiseModeAa88Encoder;
 
@@ -827,10 +827,19 @@ mod imp {
         }
     }
 
-    fn open_windows_startup_apps(parent: HWND) {
+    fn open_autostart_manager(parent: HWND) {
         let tr = strings(current_lang());
+        let status = query_autostart_status();
+        let (target, err_prefix) = match status {
+            AutostartStatus::AdminTask | AutostartStatus::Both => {
+                ("taskschd.msc", tr.err_open_task_scheduler)
+            }
+            AutostartStatus::Disabled | AutostartStatus::NormalUser => {
+                ("ms-settings:startupapps", tr.err_open_startup_apps)
+            }
+        };
         let op = wide("open");
-        let uri = wide("ms-settings:startupapps");
+        let uri = wide(target);
         let rc = unsafe {
             ShellExecuteW(
                 parent,
@@ -842,7 +851,7 @@ mod imp {
             ) as isize
         };
         if rc <= 32 {
-            show_error(parent, &format!("{} {rc}).", tr.err_open_startup_apps));
+            show_error(parent, &format!("{err_prefix} {rc})."));
         }
     }
 
@@ -850,6 +859,10 @@ mod imp {
         let tr = strings(lang);
         let status = query_autostart_status();
         set_text(sc.btn_autostart, autostart_button_label(lang, status, is_admin));
+        set_text(
+            sc.btn_startup_apps,
+            startup_shortcut_button_label(lang, status),
+        );
         set_text(
             sc.lbl_autostart_status,
             &format!("{} {}", tr.lbl_status_prefix, autostart_status_label(lang, status)),
@@ -899,7 +912,6 @@ mod imp {
                 set_text(sc.lbl_language, tr.lbl_language);
                 set_text(sc.check_static_icon, tr.check_static_icon);
                 set_text(sc.grp_startup, tr.grp_startup);
-                set_text(sc.btn_startup_apps, tr.btn_startup_apps);
                 set_text(sc.btn_apply, tr.btn_apply);
                 set_text(sc.btn_close, tr.btn_close);
                 sync_autostart_ui(sc, st.is_admin, lang);
@@ -1163,7 +1175,7 @@ mod imp {
                 match id {
                     IDC_SETTINGS_APPLY => apply_settings_from_dialog(hwnd),
                     IDC_SETTINGS_AUTOSTART => handle_autostart_click(hwnd),
-                    IDC_SETTINGS_STARTUP_APPS => open_windows_startup_apps(hwnd),
+                    IDC_SETTINGS_STARTUP_APPS => open_autostart_manager(hwnd),
                     IDC_SETTINGS_CLOSE => {
                         DestroyWindow(hwnd);
                     }

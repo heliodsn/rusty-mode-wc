@@ -51,6 +51,7 @@ pub struct Strings {
     pub check_static_icon: &'static str,
     pub grp_startup: &'static str,
     pub btn_startup_apps: &'static str,
+    pub btn_task_scheduler: &'static str,
     pub lbl_status_prefix: &'static str,
     pub btn_close: &'static str,
 
@@ -67,6 +68,7 @@ pub struct Strings {
     pub err_restart_admin: &'static str,
     pub err_open_browser: &'static str,
     pub err_open_startup_apps: &'static str,
+    pub err_open_task_scheduler: &'static str,
 
     pub autostart_dialog_title: &'static str,
     pub autostart_removed_msg: &'static str,
@@ -275,6 +277,7 @@ static PT_BR: Strings = Strings {
     check_static_icon: "Manter ícones fixos",
     grp_startup: "Inicialização automática do Windows",
     btn_startup_apps: "Inicialização do Windows...",
+    btn_task_scheduler: "Agendador de Tarefas...",
     lbl_status_prefix: "Status:",
     btn_close: "Fechar",
 
@@ -291,6 +294,7 @@ static PT_BR: Strings = Strings {
     err_restart_admin: "Não foi possível reiniciar como Administrador (código ShellExecute",
     err_open_browser: "Não foi possível abrir o navegador em",
     err_open_startup_apps: "Não foi possível abrir as configurações de inicialização do Windows (código",
+    err_open_task_scheduler: "Não foi possível abrir o Agendador de Tarefas (código",
 
     autostart_dialog_title: "Inicialização automática",
     autostart_removed_msg: "Aplicativo removido da inicialização automática do Windows.",
@@ -363,6 +367,7 @@ static EN: Strings = Strings {
     check_static_icon: "Keep icons static",
     grp_startup: "Windows Autostart",
     btn_startup_apps: "Windows Startup Apps...",
+    btn_task_scheduler: "Task Scheduler...",
     lbl_status_prefix: "Status:",
     btn_close: "Close",
 
@@ -379,6 +384,7 @@ static EN: Strings = Strings {
     err_restart_admin: "Could not restart as Administrator (ShellExecute code",
     err_open_browser: "Could not open browser at",
     err_open_startup_apps: "Could not open Windows Startup Apps settings (code",
+    err_open_task_scheduler: "Could not open Task Scheduler (code",
 
     autostart_dialog_title: "Windows Autostart",
     autostart_removed_msg: "Application removed from Windows autostart.",
@@ -468,6 +474,14 @@ pub fn autostart_button_label(
     }
 }
 
+pub fn startup_shortcut_button_label(lang: UiLanguage, status: AutostartStatus) -> &'static str {
+    let tr = strings(lang);
+    match status {
+        AutostartStatus::AdminTask | AutostartStatus::Both => tr.btn_task_scheduler,
+        AutostartStatus::Disabled | AutostartStatus::NormalUser => tr.btn_startup_apps,
+    }
+}
+
 pub fn format_endpoint_hint(lang: UiLanguage, port: u16) -> String {
     let tr = strings(lang);
     format!(
@@ -542,6 +556,18 @@ mod tests {
         assert_eq!(
             autostart_status_label(UiLanguage::En, AutostartStatus::Disabled),
             "Disabled"
+        );
+        assert_eq!(
+            startup_shortcut_button_label(UiLanguage::PtBr, AutostartStatus::AdminTask),
+            "Agendador de Tarefas..."
+        );
+        assert_eq!(
+            startup_shortcut_button_label(UiLanguage::En, AutostartStatus::AdminTask),
+            "Task Scheduler..."
+        );
+        assert_eq!(
+            startup_shortcut_button_label(UiLanguage::PtBr, AutostartStatus::NormalUser),
+            "Inicialização do Windows..."
         );
     }
 }
