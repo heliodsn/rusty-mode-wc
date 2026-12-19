@@ -48,27 +48,58 @@ pub fn build_run_command(exe_path: &Path, args: &str) -> String {
     format!("\"{}\" {}", exe_path.display(), args)
 }
 
-/// Gera o XML do Agendador de Tarefas do Windows para iniciar o aplicativo em
+/// Codifica texto como UTF-16LE com BOM (`0xFF 0xFE`), formato exigido pelo
+/// `schtasks.exe /Create /XML` do Windows.
+pub fn encode_utf16le_with_bom(text: &str) -> Vec<u8> {
+    let mut out = Vec::with_capacity(2 + text.len() * 2);
+    out.push(0xFF);
+    out.push(0xFE);
+    for unit in text.encode_utf16() {
+        out.extend_from_slice(&unit.to_le_bytes());
+    }
+    out
+}
+
+/// Gera o XML (UTF-16) do Agendador de Tarefas do Windows para iniciar o aplicativo em
 /// Modo Administrador (`HighestAvailable`) no logon do usuário atual, sem limite de 72h
 /// e sem bloqueio em bateria.
-pub fn build_task_xml(exe_path: &Path, args: &str, working_dir: &Path) -> String {
+pub fn build_task_xml(
+    exe_path: &Path,
+    args: &str,
+    working_dir: &Path,
+    user_id: Option<&str>,
+) -> String {
     let cmd_xml = escape_xml(&exe_path.to_string_lossy());
     let args_xml = escape_xml(args);
     let cwd_xml = escape_xml(&working_dir.to_string_lossy());
 
+    let trigger_user = match user_id {
+        Some(u) if !u.trim().is_empty() => {
+            format!("\r\n      <UserId>{}</UserId>", escape_xml(u.trim()))
+        }
+        _ => String::new(),
+    };
+    let principal_user = match user_id {
+        Some(u) if !u.trim().is_empty() => {
+            format!("      <UserId>{}</UserId>\r\n", escape_xml(u.trim()))
+        }
+        _ => String::new(),
+    };
+
     format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\r\n\
+        "<?xml version=\"1.0\" encoding=\"UTF-16\"?>\r\n\
 <Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">\r\n\
   <RegistrationInfo>\r\n\
     <Description>Inicia o display USB HID Rise Mode (rusty-mode-wc) na bandeja do sistema.</Description>\r\n\
   </RegistrationInfo>\r\n\
   <Triggers>\r\n\
     <LogonTrigger>\r\n\
-      <Enabled>true</Enabled>\r\n\
+      <Enabled>true</Enabled>{trigger_user}\r\n\
     </LogonTrigger>\r\n\
   </Triggers>\r\n\
   <Principals>\r\n\
     <Principal id=\"Author\">\r\n\
+{principal_user}\
       <LogonType>InteractiveToken</LogonType>\r\n\
       <RunLevel>HighestAvailable</RunLevel>\r\n\
     </Principal>\r\n\
@@ -112,6 +143,72 @@ mod imp {
     use super::*;
 
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    const CP_OEMCP: u32 = 1;
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn MultiByteToWideChar(
+            code_page: u32,
+            dw_flags: u32,
+            lp_multi_byte_str: *const u8,
+            cb_multi_byte: i32,
+            lp_wide_char_str: *mut u16,
+            cch_wide_char: i32,
+        ) -> i32;
+    }
+
+    /// Decodifica a saída de utilitários de console do Windows (`schtasks.exe`, `reg.exe`),
+    /// que escrevem na página de código OEM do sistema (ex.: CP850 em PT-BR).
+    pub(crate) fn decode_console_output(bytes: &[u8]) -> String {
+        if bytes.is_empty() {
+            return String::new();
+        }
+        if let Ok(utf8) = std::str::from_utf8(bytes) {
+            return utf8.trim().to_string();
+        }
+        let Ok(len_i32) = i32::try_from(bytes.len()) else {
+            return String::from_utf8_lossy(bytes).trim().to_string();
+        };
+        unsafe {
+            let needed = MultiByteToWideChar(
+                CP_OEMCP,
+                0,
+                bytes.as_ptr(),
+                len_i32,
+                std::ptr::null_mut(),
+                0,
+            );
+            if needed <= 0 {
+                return String::from_utf8_lossy(bytes).trim().to_string();
+            }
+            let mut wide = vec![0u16; needed as usize];
+            let written = MultiByteToWideChar(
+                CP_OEMCP,
+                0,
+                bytes.as_ptr(),
+                len_i32,
+                wide.as_mut_ptr(),
+                needed,
+            );
+            if written <= 0 {
+                return String::from_utf8_lossy(bytes).trim().to_string();
+            }
+            String::from_utf16_lossy(&wide[..written as usize])
+                .trim()
+                .to_string()
+        }
+    }
+
+    fn current_windows_user_id() -> Option<String> {
+        let user = std::env::var("USERNAME").ok()?;
+        if user.trim().is_empty() {
+            return None;
+        }
+        match std::env::var("USERDOMAIN") {
+            Ok(domain) if !domain.trim().is_empty() => Some(format!("{}\\{}", domain.trim(), user.trim())),
+            _ => Some(user.trim().to_string()),
+        }
+    }
 
     fn run_hidden(program: &str, args: &[&str]) -> Result<Output, String> {
         Command::new(program)
@@ -144,7 +241,7 @@ mod imp {
         if out.status.success() {
             Ok(())
         } else {
-            let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+            let err = decode_console_output(&out.stderr);
             Err(format!(
                 "não foi possível remover entrada do Registro ({err})"
             ))
@@ -162,7 +259,7 @@ mod imp {
         if out.status.success() {
             Ok(())
         } else {
-            let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+            let err = decode_console_output(&out.stderr);
             Err(format!(
                 "não foi possível remover a tarefa agendada '{AUTOSTART_NAME}' (abra como Administrador ou remova em taskschd.msc): {err}"
             ))
@@ -200,9 +297,11 @@ mod imp {
 
         if as_admin {
             let _ = delete_registry_entry();
-            let xml = build_task_xml(&exe, &args, &working_dir);
+            let user_id = current_windows_user_id();
+            let xml = build_task_xml(&exe, &args, &working_dir, user_id.as_deref());
+            let xml_bytes = encode_utf16le_with_bom(&xml);
             let tmp_xml = std::env::temp_dir().join("rusty-mode-wc-autostart.xml");
-            fs::write(&tmp_xml, xml.as_bytes())
+            fs::write(&tmp_xml, &xml_bytes)
                 .map_err(|e| format!("falha ao gravar XML temporário da tarefa: {e}"))?;
 
             let tmp_str = tmp_xml.to_string_lossy().to_string();
@@ -214,8 +313,8 @@ mod imp {
 
             let out = out?;
             if !out.status.success() {
-                let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
-                let stdout = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                let stderr = decode_console_output(&out.stderr);
+                let stdout = decode_console_output(&out.stdout);
                 let detail = if !stderr.is_empty() { stderr } else { stdout };
                 return Err(format!(
                     "falha ao criar tarefa agendada em Modo Administrador: {detail}"
@@ -230,7 +329,6 @@ mod imp {
                 exe.display()
             ))
         } else {
-            // Melhor esforço para remover tarefa antiga se existir
             let _ = delete_scheduled_task();
             let cmd = build_run_command(&exe, &args);
             let out = run_hidden(
@@ -248,7 +346,7 @@ mod imp {
                 ],
             )?;
             if !out.status.success() {
-                let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
+                let stderr = decode_console_output(&out.stderr);
                 return Err(format!(
                     "falha ao gravar no Registro do Windows: {stderr}"
                 ));
@@ -317,16 +415,41 @@ mod tests {
     }
 
     #[test]
-    fn builds_task_xml_with_highest_available_and_working_dir() {
+    fn builds_task_xml_with_utf16_highest_available_and_user_id() {
         let exe = Path::new(r"C:\_ GITs\rusty-mode-wc\rusty-mode-wc-gui.exe");
         let cwd = Path::new(r"C:\_ GITs\rusty-mode-wc");
-        let xml = build_task_xml(exe, r#"--tray --config "C:\_ GITs\rusty-mode-wc\config.toml""#, cwd);
+        let xml = build_task_xml(
+            exe,
+            r#"--tray --config "C:\_ GITs\rusty-mode-wc\config.toml""#,
+            cwd,
+            Some(r"PC\Helio"),
+        );
 
+        assert!(xml.starts_with("<?xml version=\"1.0\" encoding=\"UTF-16\"?>"));
+        assert!(xml.contains("<UserId>PC\\Helio</UserId>"));
         assert!(xml.contains("<RunLevel>HighestAvailable</RunLevel>"));
         assert!(xml.contains("<ExecutionTimeLimit>PT0S</ExecutionTimeLimit>"));
         assert!(xml.contains("<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>"));
         assert!(xml.contains("<Command>C:\\_ GITs\\rusty-mode-wc\\rusty-mode-wc-gui.exe</Command>"));
         assert!(xml.contains("<WorkingDirectory>C:\\_ GITs\\rusty-mode-wc</WorkingDirectory>"));
         assert!(xml.contains("&quot;C:\\_ GITs\\rusty-mode-wc\\config.toml&quot;"));
+
+        let encoded = encode_utf16le_with_bom(&xml);
+        assert_eq!(&encoded[0..2], &[0xFF, 0xFE]);
+        let units: Vec<u16> = encoded[2..]
+            .chunks_exact(2)
+            .map(|c| u16::from_le_bytes([c[0], c[1]]))
+            .collect();
+        assert_eq!(String::from_utf16(&units).unwrap(), xml);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn decodes_oem_console_bytes_without_replacement_chars() {
+        // Bytes CP850 para "não" (0x6E, 0xC6, 0x6F) não são UTF-8 válido;
+        // MultiByteToWideChar(CP_OEMCP) deve decodificar sem gerar U+FFFD.
+        let decoded = imp::decode_console_output(b"n\xC6o");
+        assert!(!decoded.contains('\u{FFFD}'));
+        assert!(!decoded.is_empty());
     }
 }

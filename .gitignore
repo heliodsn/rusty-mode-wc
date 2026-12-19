@@ -1,5 +1,6 @@
-# Artefatos de compilação do Cargo
+# Artefatos de compilação do Cargo e instaladores locais
 /target
+/dist
 
 # Configuração local do usuário (pode conter seriais/endpoints locais)
 config.toml

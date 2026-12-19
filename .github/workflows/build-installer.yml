@@ -1,0 +1,119 @@
+name: Build Windows Installer
+
+# Executa somente quando você disparar manualmente na aba Actions -> "Run workflow"
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Destino do build: somente teste (Artifact) ou Release em Rascunho (Draft)"
+        type: choice
+        required: true
+        default: artifact
+        options:
+          - artifact
+          - draft_release
+      version_override:
+        description: "Versão opcional (deixe vazio para usar a versão do Cargo.toml, ex.: 0.1.0-test)"
+        type: string
+        required: false
+        default: ""
+      retention_days:
+        description: "Dias de retenção do Artifact de teste (1 a 90)"
+        type: string
+        required: false
+        default: "7"
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout do repositório
+        uses: actions/checkout@v4
+
+      - name: Resolver versão e dias de retenção
+        id: meta
+        shell: pwsh
+        run: |
+          $ver = "${{ inputs.version_override }}".Trim()
+          if ([string]::IsNullOrWhiteSpace($ver)) {
+            $cargo = Get-Content "Cargo.toml" -Raw
+            if ($cargo -match '(?m)^version\s*=\s*"([^"]+)"') {
+              $ver = $Matches[1]
+            } else {
+              throw "Não foi possível ler a versão em Cargo.toml"
+            }
+          }
+          if ($ver -notmatch '^[0-9A-Za-z._-]+$') {
+            throw "Versão inválida: '$ver'"
+          }
+
+          $days = 7
+          if ([int]::TryParse("${{ inputs.retention_days }}".Trim(), [ref]$days)) {
+            $days = [Math]::Clamp($days, 1, 90)
+          } else {
+            $days = 7
+          }
+
+          "version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "retention_days=$days" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          Write-Host "Versão selecionada: $ver | Modo: ${{ inputs.mode }} | Retenção artifact: $days dias"
+
+      - name: Garantir Inno Setup 6 disponível
+        shell: pwsh
+        run: |
+          $iscc = @(
+            "C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
+            "C:\Program Files\Inno Setup 6\ISCC.exe"
+          ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+
+          if (-not $iscc) {
+            Write-Host "Inno Setup 6 não encontrado no runner; instalando via Chocolatey..."
+            choco install innosetup -y --no-progress
+            $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          }
+
+          if (-not (Test-Path $iscc)) {
+            throw "ISCC.exe não encontrado após instalação."
+          }
+          Write-Host "Inno Setup pronto em: $iscc"
+
+      - name: Compilar, testar e gerar pacote portátil + instalador
+        shell: pwsh
+        run: |
+          .\scripts\build-installer.ps1 -Version "${{ steps.meta.outputs.version }}"
+          Get-ChildItem dist | Format-Table Name, Length
+
+      - name: Publicar Artifact de teste (aba Actions)
+        uses: actions/upload-artifact@v4
+        with:
+          name: rusty-mode-wc-v${{ steps.meta.outputs.version }}-windows-x64
+          path: dist/*
+          retention-days: ${{ steps.meta.outputs.retention_days }}
+          if-no-files-found: error
+
+      - name: Criar Release em Rascunho (Draft) no GitHub
+        if: ${{ inputs.mode == 'draft_release' }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ver = "${{ steps.meta.outputs.version }}"
+          $tag = "v$ver"
+          $files = (Get-ChildItem dist -File).FullName
+
+          $notes = @(
+            "## Rise Mode Display (rusty-mode-wc) $tag",
+            "",
+            "### Arquivos incluídos",
+            "- **rusty-mode-wc-setup-$ver.exe**: Instalador Windows x64 (detecta reinstalação com opções Atualizar / Desinstalar / Cancelar, cria atalhos e desinstalador limpo).",
+            "- **rusty-mode-wc-v$ver-windows-x64-portable.zip**: Versão portátil (basta extrair e executar ``rusty-mode-wc-gui.exe``).",
+            "- **SHA256SUMS.txt**: Hashes SHA-256 para verificação de integridade.",
+            "",
+            "> **Nota:** para leitura da temperatura da CPU via driver assinado ``PawnIO``, instale uma única vez com ``winget install namazso.PawnIO`` e abra o aplicativo como Administrador."
+          ) -join "`n"
+
+          # Cria uma Release em rascunho (Draft) invisível ao público até você revisar e publicar.
+          gh release create $tag @files --draft --title "Rise Mode Display $tag" --notes $notes

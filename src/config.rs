@@ -229,6 +229,14 @@ impl AppConfig {
 
     pub fn save_to_file(&self, path: &Path) -> Result<(), ConfigError> {
         let serialized = self.to_toml_pretty()?;
+        if let Some(parent) = path.parent() {
+            if !parent.as_os_str().is_empty() {
+                fs::create_dir_all(parent).map_err(|source| ConfigError::Io {
+                    path: parent.to_path_buf(),
+                    source,
+                })?;
+            }
+        }
         fs::write(path, serialized).map_err(|source| ConfigError::Io {
             path: path.to_path_buf(),
             source,

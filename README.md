@@ -74,15 +74,22 @@ rusty-mode-wc/
 ├── build.rs                    # Compila assets/app.rc via rc.exe e embute o ícone nos binários
 ├── .gitignore                  # Ignora /target, config.toml, *.pcap/*.pcapng e *.log
 ├── config.toml.example         # Modelo de configuração (já preenchido com 0xAA88:0x8666)
+├── .github/
+│   └── workflows/
+│       └── build-installer.yml # Workflow manual (workflow_dispatch) para gerar .zip e Setup.exe
 ├── assets/
 │   ├── app.ico                 # Ícone estático multi-tamanho (16..256 px) do executável
 │   └── app.rc                  # Resource script Win32 referenciando app.ico
 ├── docs/
 │   └── captura-usbpcap.md      # Checklist de engenharia reversa com USBPcap + Wireshark
+├── installer/
+│   └── rusty-mode-wc.iss       # Script Inno Setup 6 (Atualizar/Desinstalar/Cancelar + limpeza na desinstalação)
 ├── modules/                    # Módulos assinados do PawnIO.Modules v0.2.12 (LGPL-2.1)
 │   ├── AMDFamily17.bin         # 10 652 bytes · AMD Zen (Famílias 0x17..=0x1A) via SMN
 │   ├── IntelMSR.bin            #  5 452 bytes · Intel via MSR
 │   └── COPYING                 # Texto integral da licença LGPL-2.1 do PawnIO.Modules
+├── scripts/
+│   └── build-installer.ps1     # Gera pacote portátil (.zip), Setup.exe (Inno Setup) e SHA256SUMS.txt
 └── src/
     ├── main.rs                 # CLI, loop principal, --test-display, --interactive, --gui e --tray
     ├── bin/
@@ -257,7 +264,19 @@ cargo build --release   # Gera rusty-mode-wc.exe e rusty-mode-wc-gui.exe (opt-le
 
 > - O `build.rs` localiza o `rc.exe` do Windows SDK para embutir [`assets/app.ico`](assets/app.ico) nos executáveis; durante a execução, a GUI também atualiza dinamicamente o ícone numérico (bandeja, barra de título `ICON_SMALL` e barra de tarefas/Alt+Tab `ICON_BIG` via `WM_SETICON`), e exibe erros completos em caixa rolável/copiável dentro de **Status atual**.
 > - `[profile.release]` usa `opt-level = "s"` em vez de `"z"` porque o repositório comunitário `Jaimedsf/risemode-temp` documentou falso positivo heurístico do Kaspersky em binários Rust mínimos compilados com `opt-level = "z"`.
-> - Ao executar `target\release\rusty-mode-wc.exe` ou `rusty-mode-wc-gui.exe` fora da pasta do projeto, leve junto o `config.toml` e a pasta `modules/` (ou configure `pawnio_module_path` no `config.toml`).
+> - Ao executar `target\release\rusty-mode-wc-gui.exe` fora da pasta do projeto, leve junto a pasta `modules/`. Se não houver `config.toml` local ou ao lado do executável, a GUI salva automaticamente em `%APPDATA%\rusty-mode-wc\config.toml` (ideal quando instalado em `C:\Program Files\rusty-mode-wc\`).
+
+### Gerando o instalador Windows (`Setup.exe`)
+
+- **Pelo GitHub Actions (sob demanda, sem precisar instalar Inno Setup localmente):**
+  1. Abra a aba **Actions** no repositório → **Build Windows Installer** → **Run workflow**.
+  2. Escolha `mode = artifact` para gerar um pacote apenas para teste (fica anexado à execução por 7 dias, sem aparecer em *Releases*), ou `mode = draft_release` para criar uma Release em rascunho invisível ao público até você publicar.
+- **Localmente no Windows:**
+  ```powershell
+  winget install JRSoftware.InnoSetup
+  .\scripts\build-installer.ps1
+  ```
+  Os arquivos gerados ficam em `dist/` (`rusty-mode-wc-setup-<versão>.exe`, `rusty-mode-wc-v<versão>-windows-x64-portable.zip` e `SHA256SUMS.txt`). O instalador detecta instalações anteriores oferecendo **Atualizar / Reinstalar**, **Desinstalar** ou **Cancelar**, preserva o `config.toml` em `%APPDATA%\rusty-mode-wc\` durante atualizações e limpa a inicialização automática na desinstalação.
 
 ---
 
